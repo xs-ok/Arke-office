@@ -5300,23 +5300,41 @@ settings.archives_as_folders_desc:
   sk: Aj keď je ich predvoleným programom iný program
   cs: I když je jejich výchozím programem jiný program
 settings.double_click_up:
-  en: "Double-click empty space to go up"
-  zh-TW: "在空白處按兩下回到上一層"
-  zh-CN: "双击空白处返回上一级"
-  de: Doppelklick auf leere Fläche geht nach oben
-  es: Doble clic en espacio vacío para subir
-  pt-BR: Clique duas vezes no espaço vazio para subir um nível
-  ja: 空白部分をダブルクリックして上の階層へ
-  ru: "Двойной щелчок по пустому месту — вверх"
-  fr: "Double-cliquer sur un espace vide pour remonter"
-  ko: "빈 공간을 두 번 클릭하여 위로 이동"
-  th: "ดับเบิลคลิกพื้นที่ว่างเพื่อขึ้นไปหนึ่งระดับ"
-  vi: Bấm đúp vào khoảng trống để lên một cấp
-  it: Doppio clic su uno spazio vuoto per salire di livello
-  pl: Kliknij dwukrotnie puste miejsce, aby przejść w górę
-  uk: Подвійне клацання на порожньому місці — на рівень вище
-  sk: Dvojitým kliknutím na prázdne miesto prejdete nahor
-  cs: Dvojitým kliknutím na prázdné místo přejít o úroveň výš
+  en: Double-click empty space
+  zh-TW: 在空白處按兩下
+  zh-CN: 双击空白处
+  de: Doppelklick auf leere Fläche
+  es: Doble clic en espacio vacío
+  pt-BR: Clique duas vezes no espaço vazio
+  ja: 空白部分をダブルクリック
+  ru: "Двойной щелчок по пустому месту"
+  fr: "Double-cliquer sur un espace vide"
+  ko: "빈 공간을 두 번 클릭"
+  th: "ดับเบิลคลิกพื้นที่ว่าง"
+  vi: Bấm đúp vào khoảng trống
+  it: Doppio clic su uno spazio vuoto
+  pl: Kliknij dwukrotnie puste miejsce
+  uk: Подвійне клацання на порожньому місці
+  sk: Dvojitým kliknutím na prázdne miesto
+  cs: Dvojitým kliknutím na prázdné místo
+settings.double_click_listary:
+  en: Listary menu
+  zh-TW: Listary 選單
+  zh-CN: Listary 菜单
+  de: Listary-Menü
+  es: Menú de Listary
+  pt-BR: Menu do Listary
+  ja: Listary メニュー
+  ru: "Меню Listary"
+  fr: "Menu Listary"
+  ko: "Listary 메뉴"
+  th: "เมนู Listary"
+  vi: Menu Listary
+  it: Menu Listary
+  pl: Menu Listary
+  uk: Меню Listary
+  sk: Ponuka Listary
+  cs: Nabídka Listary
 settings.status_marks:
   en: "Show status marks"
   zh-TW: "顯示狀態標記"
@@ -5353,6 +5371,24 @@ settings.status_marks_desc:
   uk: Зміни в Git і Subversion, а також позначки програм, як-от Google Диска
   sk: Zmeny v Git a Subversion a značky z programov, ako je Disk Google
   cs: Změny v Gitu a Subversion a značky programů, například Disku Google
+settings.show_cloud_status:
+  en: "Show cloud sync status"
+  zh-TW: "顯示雲端同步狀態"
+  zh-CN: "显示云同步状态"
+  de: "Cloud-Synchronisierungsstatus anzeigen"
+  es: "Mostrar el estado de sincronización en la nube"
+  pt-BR: "Mostrar o status de sincronização na nuvem"
+  ja: "クラウドの同期状態を表示"
+  ru: "Показывать состояние синхронизации с облаком"
+  fr: "Afficher l’état de synchronisation dans le cloud"
+  ko: "클라우드 동기화 상태 표시"
+  th: "แสดงสถานะการซิงค์คลาวด์"
+  vi: "Hiển thị trạng thái đồng bộ đám mây"
+  it: "Mostra lo stato di sincronizzazione nel cloud"
+  pl: "Pokaż stan synchronizacji w chmurze"
+  uk: "Показувати стан синхронізації з хмарою"
+  sk: "Zobraziť stav synchronizácie s cloudom"
+  cs: "Zobrazit stav synchronizace s cloudem"
 settings.folder_sizes:
   en: "Calculate folder sizes"
   zh-TW: "計算資料夾大小"

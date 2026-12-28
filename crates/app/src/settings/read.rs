@@ -15,7 +15,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 
-use super::{HANDLED_KEYS, Settings, SidebarSection, lenient_field};
+use super::{DoubleClickEmpty, HANDLED_KEYS, Settings, SidebarSection, lenient_field};
 use crate::custom_commands::CustomCommand;
 use crate::session_state::OLD_KEYS;
 
@@ -165,9 +165,18 @@ macro_rules! settings {
     ) => {
         /// The settings in `keys`: the defaults, with what the file holds on top. Also the keys
         /// whose value can't be read.
-        fn from_keys(keys: Map<String, Value>) -> (Settings, Vec<String>) {
+        fn from_keys(mut keys: Map<String, Value>) -> (Settings, Vec<String>) {
+            // Before `double_click_empty` was a choice it was the `double_click_up` switch.
+            // Taking the key out here keeps it out of `other`, so the next save drops it.
+            let legacy_up = keys
+                .remove("double_click_up")
+                .and_then(|value| value.as_bool());
+            let has_choice = keys.contains_key("double_click_empty");
             let mut file = File { keys, unread: Vec::new(), kept: BTreeMap::new() };
             let mut settings = Settings::default();
+            if !has_choice && legacy_up == Some(true) {
+                settings.double_click_empty = DoubleClickEmpty::Up;
+            }
             let Settings {
                 version,
                 other,
@@ -214,11 +223,11 @@ settings! {
         dav_redirects place_names favorite_names favorite_icons sidebar_collapsed
         sidebar_peek sidebar_peek_edge sidebar_follow
         layout_tip_seen font font_weight text_size background_image background_opacity ui_scale sidebar_width
-        sidebar_split show_hidden show_extensions show_thumbnails network_thumbnails status_marks
+        sidebar_split show_hidden show_extensions show_thumbnails network_thumbnails status_marks show_cloud_status
         tags_on tag_names
         sort_descending default_icon_size remember_folder_views keep_running open_folders_in_arke
         win_e_opens_arke single_window swipe_nav fast_recycle fast_copy confirm_recycle
-        warn_extension_change queue_same_drive verify_copies external_copy double_click_up
+        warn_extension_change queue_same_drive verify_copies external_copy
         folder_sizes hide_dotfiles show_protected single_click point_to_select archives_as_folders show_checkboxes
         status_chip group_rows group_folders_own details_tree full_dates show_modified show_created column_widths
         preview_width preview_room preview_split preview_info_hidden look_width look_height video_volume
@@ -234,7 +243,7 @@ settings! {
     lenient:
         tab_layout tab_strip_place new_tab last_tab density search_default theme dark_shade file_icons accent
         tint material copy_path_style start_location sort_by folders default_view nav_scope
-        language drag_default update_channel_choice group_by;
+        language drag_default update_channel_choice group_by double_click_empty;
     lists:
         pinned favorite_groups favorite_files search_network search_network_excluded
         search_skipped_drives search_excluded search_defaults_added_back net_places_removed

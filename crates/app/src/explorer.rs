@@ -1359,6 +1359,8 @@ pub(crate) struct DisplayPrefs {
     pub(crate) network_thumbnails: bool,
     /// Mark what Git, Subversion and other programs say of an item (settings).
     pub(crate) status_marks: bool,
+    /// Show the cloud state after names (settings).
+    pub(crate) show_cloud_status: bool,
     /// Names given to mapped drives and network places (settings), shown for their roots.
     pub(crate) place_names: crate::place_names::Names,
     /// Language currently used for input placeholders.
@@ -1387,6 +1389,7 @@ impl DisplayPrefs {
             show_thumbnails: settings.show_thumbnails,
             network_thumbnails: settings.network_thumbnails,
             status_marks: settings.status_marks,
+            show_cloud_status: settings.show_cloud_status,
             place_names: settings.place_names.clone(),
             language: crate::settings::Language::System,
             show_hidden: settings.show_hidden,
@@ -1410,6 +1413,7 @@ impl DisplayPrefs {
         self.show_thumbnails = settings.show_thumbnails;
         self.network_thumbnails = settings.network_thumbnails;
         self.status_marks = settings.status_marks;
+        self.show_cloud_status = settings.show_cloud_status;
         if self.place_names != settings.place_names {
             self.place_names = settings.place_names.clone();
         }

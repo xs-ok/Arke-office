@@ -206,10 +206,14 @@ impl Explorer {
             known: self.known_folders(here, entries, items, cx),
             programs: self.program_marks_of(names),
             cut: self.cut_flags(names, cx),
-            cloud: CloudMarks::Listed(
-                here.is_some_and(|p| self.in_cloud(p)),
-                self.cloud.snapshot(),
-            ),
+            cloud: if self.display.show_cloud_status {
+                CloudMarks::Listed(
+                    here.is_some_and(|p| self.in_cloud(p)),
+                    self.cloud.snapshot(),
+                )
+            } else {
+                CloudMarks::Unread
+            },
             versions: self.version_marks.snapshot(),
             locked: self.locked_flags(names),
             words: self.searched_words(),
@@ -219,7 +223,9 @@ impl Explorer {
     /// How many states `entry` of the folder shown has after its name
     /// ([`Decoration::state_badges`]), `in_cloud` when the folder is in a sync root.
     pub(super) fn states_of(&self, entry: &Entry, in_cloud: bool) -> usize {
-        let clouded = entry.cloud_status(in_cloud, None).is_some() || self.is_locked(&entry.name);
+        let clouded = (self.display.show_cloud_status
+            && entry.cloud_status(in_cloud, None).is_some())
+            || self.is_locked(&entry.name);
         usize::from(clouded)
             + usize::from(self.version_marks.of(&entry.name).is_some())
             + self
@@ -265,7 +271,11 @@ impl Explorer {
             targets: self.link_targets(Some(root), hits, 0..hits.len(), cx),
             known: self.known_folders(Some(root), hits, 0..hits.len(), cx),
             cut: self.hits_cut(root, hits, cx),
-            cloud: CloudMarks::Found(here && self.in_cloud(root), self.cloud.snapshot()),
+            cloud: if self.display.show_cloud_status {
+                CloudMarks::Found(here && self.in_cloud(root), self.cloud.snapshot())
+            } else {
+                CloudMarks::Unread
+            },
             versions: if here {
                 self.version_marks.snapshot()
             } else {

@@ -51,6 +51,7 @@ use crate::media::{ItemPicture, MediaKey};
 use crate::prefs::Col;
 use crate::press_guard::{is_double_click, once};
 use crate::shell::KnownFolder;
+use crate::settings::DoubleClickEmpty;
 use crate::text_input::TextInput;
 use crate::theme;
 
@@ -1890,17 +1891,26 @@ impl Explorer {
                 MouseButton::Left,
                 cx.listener(|this, e: &MouseDownEvent, window, cx| {
                     window.focus(&this.list_focus, cx);
-                    // Double click on empty space goes up (setting, off by default); presses on
-                    // items are handled by the row.
-                    let up = this.press.twice_on_empty(is_double_click(e.click_count))
-                        && crate::settings::SettingsStore::global(cx)
+                    // Double click on empty space runs the chosen action; presses on items are
+                    // handled by the row.
+                    if this.press.twice_on_empty(is_double_click(e.click_count)) {
+                        let action = crate::settings::SettingsStore::global(cx)
                             .read(cx)
                             .settings
-                            .double_click_up;
-                    if up {
-                        this.marquee = None;
-                        this.go_up(&GoUp, window, cx);
-                        return;
+                            .double_click_empty;
+                        match action {
+                            DoubleClickEmpty::None => {}
+                            DoubleClickEmpty::Up => {
+                                this.marquee = None;
+                                this.go_up(&GoUp, window, cx);
+                                return;
+                            }
+                            DoubleClickEmpty::Listary => {
+                                this.marquee = None;
+                                crate::listary::show_menu();
+                                return;
+                            }
+                        }
                     }
                     this.on_list_left_down(e, cx);
                 }),

@@ -146,7 +146,9 @@ fn a_press_on_the_notice_does_not_reach_the_list_under_it(cx: &mut TestAppContex
     wait_until(cx, &view, "load", loaded(r"C:\p\child"));
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx)
-            .update(cx, |s, cx| s.update(|st| st.double_click_up = true, cx));
+            .update(cx, |s, cx| {
+                s.update(|st| st.double_click_empty = crate::settings::DoubleClickEmpty::Up, cx);
+            });
     });
     show(&view, cx);
     let at = cx

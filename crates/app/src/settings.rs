@@ -832,6 +832,19 @@ pub(crate) enum NavScope {
     WithinTab,
 }
 
+/// What a double click on empty space in the file list does.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum DoubleClickEmpty {
+    /// Nothing.
+    #[default]
+    None,
+    /// Go up one folder, as in File Explorer.
+    Up,
+    /// Opens Listary's popup menu.
+    Listary,
+}
+
 /// A saved SFTP or WebDAV location.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -1244,6 +1257,8 @@ pub(crate) struct Settings {
     /// Mark the files Git or Subversion says were changed or are new, and what other programs'
     /// icon overlays say of a file.
     pub(crate) status_marks: bool,
+    /// Show the cloud state after names: online-only, local, pinned, syncing or not synced.
+    pub(crate) show_cloud_status: bool,
     /// The tags the user made, in their order (#312). What is tagged with them is not here but in
     /// a file of its own (`tags.rs`).
     pub(crate) tags: Vec<arke_core::tags::Tag>,
@@ -1302,8 +1317,8 @@ pub(crate) struct Settings {
     /// (`external.rs`). Empty: off. Before 0.10 `use_teracopy` (see
     /// `legacy_tools::migrate`).
     pub(crate) external_copy: String,
-    /// Double click on empty list space goes up one level.
-    pub(crate) double_click_up: bool,
+    /// What a double click on empty list space does.
+    pub(crate) double_click_empty: DoubleClickEmpty,
     /// Compute folder sizes in the background (local disks only).
     pub(crate) folder_sizes: bool,
     /// Treat dot-prefixed items (`.git`, `.vscode`) as hidden.
@@ -1577,6 +1592,7 @@ impl Default for Settings {
             show_thumbnails: true,
             network_thumbnails: true,
             status_marks: true,
+            show_cloud_status: true,
             tags: Vec::new(),
             tags_on: true,
             tag_names: false,
@@ -1601,7 +1617,7 @@ impl Default for Settings {
             queue_same_drive: true,
             verify_copies: false,
             external_copy: String::new(),
-            double_click_up: false,
+            double_click_empty: DoubleClickEmpty::None,
             folder_sizes: true,
             // As every Linux file manager does: the home folder is full of them.
             hide_dotfiles: cfg!(unix),
@@ -2361,6 +2377,34 @@ mod tests {
             assert_eq!(back, language, "{}", lang.code);
         }
         assert!(serde_json::from_value::<Language>(serde_json::json!("klingon")).is_err());
+    }
+
+    /// A file from before the empty-space click became a choice keeps its "go up", and the new
+    /// choice wins when both keys are present.
+    #[test]
+    fn the_empty_space_click_reads_the_old_switch_and_the_choices() {
+        let parse = |json: &str| {
+            parse_settings(json.as_bytes(), std::path::Path::new("settings.json")).unwrap()
+        };
+        let old = parse(r#"{"double_click_up": true}"#);
+        assert_eq!(old.double_click_empty, DoubleClickEmpty::Up);
+        assert!(!old.other.contains_key("double_click_up"));
+        assert_eq!(
+            parse(r#"{"double_click_up": false}"#).double_click_empty,
+            DoubleClickEmpty::None
+        );
+        assert_eq!(
+            parse(r#"{"double_click_empty": "listary"}"#).double_click_empty,
+            DoubleClickEmpty::Listary
+        );
+        assert_eq!(
+            parse(r#"{"double_click_up": true, "double_click_empty": "none"}"#).double_click_empty,
+            DoubleClickEmpty::None
+        );
+        assert_eq!(
+            parse(r#"{"double_click_empty": "from-a-later-version"}"#).double_click_empty,
+            DoubleClickEmpty::None
+        );
     }
 
     /// Global search network locations: user-added plus, when auto is on, network drives and recent shares,

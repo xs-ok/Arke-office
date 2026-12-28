@@ -16,7 +16,7 @@ use super::rows::{
 use super::{Page, SettingsPanel};
 use crate::assets::Icon;
 use crate::explorer::drop_policy::DragDefault;
-use crate::settings::{NavScope, Settings, SettingsStore};
+use crate::settings::{DoubleClickEmpty, NavScope, Settings, SettingsStore};
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
 
@@ -92,6 +92,14 @@ on_off_row!(
     Some(t!("settings.status_marks_desc")),
     "status-marks",
     status_marks
+);
+on_off_row!(
+    show_cloud_status,
+    Icon::Cloud,
+    t!("settings.show_cloud_status"),
+    None,
+    "show-cloud-status",
+    show_cloud_status
 );
 on_off_row!(
     tags,
@@ -189,14 +197,29 @@ on_off_row!(
     "status-chip",
     status_chip
 );
-on_off_row!(
-    double_click_up,
-    Icon::ArrowUp,
-    t!("settings.double_click_up"),
-    None,
-    "double-click-up",
-    double_click_up
-);
+/// What double-clicking empty list space does.
+pub(super) fn double_click_empty_options() -> [(DoubleClickEmpty, Cow<'static, str>); 3] {
+    [
+        (DoubleClickEmpty::None, t!("settings.background_none")),
+        (DoubleClickEmpty::Up, t!("cmd.go_up")),
+        (DoubleClickEmpty::Listary, t!("settings.double_click_listary")),
+    ]
+}
+
+pub(super) fn double_click_empty(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::ArrowUp,
+        t!("settings.double_click_up"),
+        None,
+        choice(
+            "double-click-empty",
+            &double_click_empty_options(),
+            p.s.double_click_empty,
+            |st, v| st.double_click_empty = v,
+            p.ui,
+        ),
+    )
+}
 
 /// What back and forward move through.
 pub(super) fn nav_scope_options() -> [(NavScope, Cow<'static, str>); 2] {

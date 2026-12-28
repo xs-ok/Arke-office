@@ -837,6 +837,14 @@ pub(super) static ROWS: &[Row] = &[
         "google drive",
     ])
     .holds(on_off!(status_marks)),
+    Row::new(
+        (P::Browsing, G::Shown, 66),
+        "show-cloud-status",
+        "settings.show_cloud_status",
+        files::show_cloud_status,
+    )
+    .words(&["cloud", "sync", "onedrive", "nutstore", "google drive"])
+    .holds(on_off!(show_cloud_status)),
     Row::new((P::Browsing, G::Shown, 67), "tags", "tag.list", files::tags)
         .words(&["label", "bookmark", "color", "tag.turn_off"])
         .holds(on_off!(tags_on)),
@@ -894,11 +902,15 @@ pub(super) static ROWS: &[Row] = &[
     .holds(on_off!(status_chip)),
     Row::new(
         (P::Browsing, G::Clicking, 50),
-        "double-click-up",
+        "double-click-empty",
         "settings.double_click_up",
-        files::double_click_up,
+        files::double_click_empty,
     )
-    .holds(on_off!(double_click_up)),
+    .words(&["listary"])
+    .holds(plain!(double_click_empty, |s| label_of(
+        &files::double_click_empty_options(),
+        &s.double_click_empty
+    ))),
     Row::new(
         (P::Browsing, G::Clicking, 60),
         "nav-scope",

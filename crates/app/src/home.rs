@@ -30,7 +30,7 @@ use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, Div, DragMoveEvent, Entity, EventEmitter,
@@ -50,7 +50,7 @@ use crate::key_reorder::KeyMove;
 use crate::layout::places::arranged;
 use crate::page_filter::{FilterPage, FilterTarget, SearchBox, SearchBoxEvent};
 use crate::press_guard::is_double_click;
-use crate::settings::{HomePart, SettingsStore};
+use crate::settings::{DoubleClickEmpty, HomePart, SettingsStore};
 use crate::shell::{Place, PlaceKind, Shell};
 use crate::text_input::TextInput;
 use crate::theme;
@@ -580,6 +580,10 @@ pub(crate) struct HomePage {
     said: Option<String>,
     /// Every part is hidden (as of the last frame): the page says so and offers the setting.
     nothing_shown: bool,
+    /// When the last left press landed on empty space, for the double-click-on-empty action.
+    empty_click: Option<Instant>,
+    /// When the last left press landed on something that is not empty space.
+    item_press_at: Option<Instant>,
 }
 
 impl EventEmitter<HomeEvent> for HomePage {}
@@ -740,9 +744,60 @@ impl HomePage {
             cards_origin: None,
             said: None,
             nothing_shown: false,
+            empty_click: None,
+            item_press_at: None,
         };
         this.reload(cx);
         this
+    }
+
+    /// A left press on something that is not empty space (a card, a recent file, a heading or a
+    /// button): it must not count towards a double click on Home's empty space.
+    fn on_item_mouse_down(
+        &mut self,
+        event: &MouseDownEvent,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) {
+        if event.button == MouseButton::Left {
+            self.item_press_at = Some(Instant::now());
+            self.empty_click = None;
+        }
+    }
+
+    /// A left press reached Home itself, not a card, a recent file, a heading or a button. A
+    /// double click there runs the configured empty-space action; Home has no folder to go up to.
+    fn on_page_mouse_down(
+        &mut self,
+        event: &MouseDownEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        const DOUBLE_CLICK_SLACK: Duration = Duration::from_secs(1);
+        const ITEM_PRESS: Duration = Duration::from_millis(100);
+
+        let on_item = self
+            .item_press_at
+            .take()
+            .is_some_and(|at| at.elapsed() < ITEM_PRESS);
+        if on_item {
+            self.empty_click = None;
+            return;
+        }
+        let before = self.empty_click.replace(Instant::now());
+        if !is_double_click(event.click_count)
+            || !before.is_some_and(|at| at.elapsed() < DOUBLE_CLICK_SLACK)
+        {
+            return;
+        }
+        if SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .double_click_empty
+            == DoubleClickEmpty::Listary
+        {
+            crate::listary::show_menu();
+        }
     }
 
     /// Esc during a card drag: the card goes back to the place it had when it started, and with
@@ -1025,6 +1080,7 @@ impl HomePage {
                     });
                 }),
             )
+            .capture_any_mouse_down(cx.listener(Self::on_item_mouse_down))
             .map(|d| {
                 if folded {
                     d.py(theme::s_12()).border_b_1().border_color(theme::line())
@@ -1103,7 +1159,10 @@ impl HomePage {
                     .child(t!("home.nothing_shown").into_owned()),
             )
             .child(
-                div().mt(theme::s_8()).child(
+                div()
+                    .mt(theme::s_8())
+                    .capture_any_mouse_down(cx.listener(Self::on_item_mouse_down))
+                    .child(
                     crate::components::Button::new(
                         "home-open-settings",
                         t!("cmd.open_settings").into_owned(),
@@ -1111,7 +1170,7 @@ impl HomePage {
                     .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
                         cx.emit(HomeEvent::OpenSettings);
                     })),
-                ),
+                    ),
             )
             .into_any_element()
     }
@@ -1265,7 +1324,8 @@ impl HomePage {
                             by_key: false,
                         });
                     }),
-                );
+                )
+                .capture_any_mouse_down(cx.listener(Self::on_item_mouse_down));
             self.key_spot(
                 row,
                 || {
@@ -1331,6 +1391,7 @@ impl HomePage {
                 }),
             )
         })
+        .capture_any_mouse_down(cx.listener(Self::on_item_mouse_down))
     }
 
     /// A favorite as a large card, icon over name; a long name is cut and shown whole in the tooltip.
@@ -2245,6 +2306,10 @@ impl Render for HomePage {
             .id("home-scroll")
             .key_context(CONTEXT)
             .track_focus(&self.focus)
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(Self::on_page_mouse_down),
+            )
             // The focused node the cards are reported under (see `key_spot`).
             .a11y(gpui::Role::Group, t!("home.title"))
             .on_action(cx.listener(Self::home_left))

@@ -904,7 +904,9 @@ fn a_quick_second_press_on_retry_does_not_go_up(cx: &mut TestAppContext) {
     });
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx)
-            .update(cx, |s, cx| s.update(|st| st.double_click_up = true, cx));
+            .update(cx, |s, cx| {
+                s.update(|st| st.double_click_empty = crate::settings::DoubleClickEmpty::Up, cx);
+            });
     });
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
@@ -1036,7 +1038,9 @@ fn double_click_on_empty_space_goes_up_when_enabled(cx: &mut TestAppContext) {
     );
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx)
-            .update(cx, |s, cx| s.update(|st| st.double_click_up = true, cx));
+            .update(cx, |s, cx| {
+                s.update(|st| st.double_click_empty = crate::settings::DoubleClickEmpty::Up, cx);
+            });
     });
     double_click(cx);
     wait_until(cx, &view, "back up one level", loaded(r"C:\p"));

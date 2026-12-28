@@ -14,8 +14,9 @@ use std::thread::JoinHandle;
 use windows::Win32::Foundation::{ERROR_HOTKEY_ALREADY_REGISTERED, LPARAM, WPARAM};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, RegisterHotKey,
-    UnregisterHotKey,
+    HOT_KEY_MODIFIERS, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT,
+    KEYEVENTF_KEYUP, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, RegisterHotKey,
+    SendInput, UnregisterHotKey, VIRTUAL_KEY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetMessageW, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, WM_HOTKEY, WM_QUIT,
@@ -66,6 +67,60 @@ pub fn register(chord: &Chord, tx: flume::Sender<()>) -> Result<Registration, Ho
         }
         Err(_) => Err(HotkeyError::Failed("the hotkey thread ended".into())),
     }
+}
+
+/// Presses `chord` once, as the user would on the keyboard. Whether Windows took every event.
+pub fn press(chord: &Chord) -> bool {
+    const VK_LSHIFT: u16 = 0xA0;
+    const VK_LCONTROL: u16 = 0xA2;
+    const VK_LMENU: u16 = 0xA4;
+    const VK_LWIN: u16 = 0x5B;
+
+    let Some(key) = virtual_key(&chord.key).and_then(|vk| u16::try_from(vk).ok()) else {
+        return false;
+    };
+    let mut keys = Vec::with_capacity(5);
+    for (held, vk) in [
+        (chord.ctrl, VK_LCONTROL),
+        (chord.alt, VK_LMENU),
+        (chord.shift, VK_LSHIFT),
+        (chord.win, VK_LWIN),
+    ] {
+        if held {
+            keys.push(vk);
+        }
+    }
+    keys.push(key);
+
+    let event = |vk: u16, up: bool| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VIRTUAL_KEY(vk),
+                dwFlags: if up {
+                    KEYEVENTF_KEYUP
+                } else {
+                    KEYBD_EVENT_FLAGS::default()
+                },
+                ..Default::default()
+            },
+        },
+    };
+    let mut inputs = Vec::with_capacity(keys.len() * 2);
+    for &vk in &keys {
+        inputs.push(event(vk, false));
+    }
+    for &vk in keys.iter().rev() {
+        inputs.push(event(vk, true));
+    }
+    #[expect(
+        clippy::cast_possible_wrap,
+        reason = "size_of::<INPUT>() is a few dozen bytes"
+    )]
+    let size = std::mem::size_of::<INPUT>() as i32;
+    // SAFETY: inputs is fully initialised with keyboard events.
+    let sent = unsafe { SendInput(&inputs, size) };
+    sent == u32::try_from(inputs.len()).unwrap_or(u32::MAX)
 }
 
 fn run(
