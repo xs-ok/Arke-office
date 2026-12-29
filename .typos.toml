@@ -64,7 +64,7 @@ WNET_OPEN_ENUM_USAGE = "WNET_OPEN_ENUM_USAGE"
 
 [files]
 # THIRD_PARTY_LICENSES.md is generated and quotes license texts and crate names verbatim
-# The README and CONTRIBUTING translations are prose in other languages.
+# The CONTRIBUTING translations are prose in other languages.
 extend-exclude = [
   "Cargo.lock",
   "THIRD_PARTY_LICENSES.md",
@@ -72,13 +72,6 @@ extend-exclude = [
   "crates/core/data/pinyin.txt",
   "crates/core/data/pinyin-more.txt",
   "third_party",
-  "README.ja.md",
-  "README.de.md",
-  "README.es.md",
-  "README.pt-BR.md",
-  "README.ru.md",
-  "README.fr.md",
-  "README.ko.md",
   "CONTRIBUTING.ja.md",
   "CONTRIBUTING.de.md",
   "CONTRIBUTING.es.md",

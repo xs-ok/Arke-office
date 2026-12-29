@@ -826,10 +826,10 @@ fn opened_urls(cx: &mut VisualTestContext) -> Vec<String> {
     cx.update(|_, cx| crate::workspace::update_page::opened_urls_for_test(cx))
 }
 
-/// Settings › About › "Star Arke on GitHub" only opens the repository in the browser, once:
-/// nothing is written to the settings.
+/// Settings › About › "View Arke-office on GitHub" only opens this project's repository in the
+/// browser, once: nothing is written to the settings.
 #[gpui::test]
-fn the_about_star_button_only_opens_github(cx: &mut TestAppContext) {
+fn the_about_project_button_only_opens_github(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
@@ -842,7 +842,7 @@ fn the_about_star_button_only_opens_github(cx: &mut TestAppContext) {
     assert_eq!(opened_urls(cx), Vec::<String>::new());
 
     click(cx, "about-star");
-    assert_eq!(opened_urls(cx), [crate::build_info::SOURCE_URL]);
+    assert_eq!(opened_urls(cx), [crate::build_info::PROJECT_URL]);
     assert_eq!(settings(cx), before, "no setting changes");
 }
 

@@ -171,12 +171,19 @@ fn about_header() -> AnyElement {
                     div()
                         .text_size(theme::fs_20())
                         .font_weight(theme::FW_STRONG)
-                        .child(readable("Arke")),
+                        .child(readable(crate::build_info::PROJECT_NAME)),
                 )
                 .child(
                     div()
                         .text_size(theme::fs_13())
                         .child(readable(t!(TAGLINE).into_owned())),
+                )
+                .child(
+                    div()
+                        .debug_selector(|| "about-project".to_owned())
+                        .max_w_full()
+                        .text_size(theme::fs_13())
+                        .child(readable(t!("settings.about_project").into_owned())),
                 )
                 .child(
                     div()
@@ -196,8 +203,8 @@ fn about_header() -> AnyElement {
         .into_any_element()
 }
 
-/// "Star Arke on GitHub": only opens the repository in the browser. Nothing is recorded and
-/// nothing depends on it.
+/// "View Arke-office on GitHub": only opens this project's repository in the browser. Nothing is
+/// recorded and nothing depends on it.
 fn about_star() -> AnyElement {
     // A row of its own so the button keeps its width instead of filling the column.
     div()
@@ -206,7 +213,7 @@ fn about_star() -> AnyElement {
         .child(text_button(
             "about-star",
             t!("settings.star_on_github"),
-            |_, _, cx| super::super::update_page::open_url(crate::build_info::SOURCE_URL, cx),
+            |_, _, cx| super::super::update_page::open_url(crate::build_info::PROJECT_URL, cx),
         ))
         .into_any_element()
 }
@@ -238,7 +245,7 @@ fn about_legal() -> AnyElement {
             crate::components::Link::new("about-source", t!("settings.source_code").into_owned())
                 .key_stop()
                 .on_click(|_, _, cx| {
-                    super::super::update_page::open_url(crate::build_info::SOURCE_URL, cx);
+                    super::super::update_page::open_url(crate::build_info::PROJECT_URL, cx);
                 }),
         )
         .child(
