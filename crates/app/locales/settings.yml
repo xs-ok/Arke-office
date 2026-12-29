@@ -5353,6 +5353,24 @@ settings.double_click_listary:
   uk: Меню Listary
   sk: Ponuka Listary
   cs: Nabídka Listary
+settings.listary_hotkey:
+  en: Listary popup menu hotkey
+  zh-TW: Listary 彈出選單關聯熱鍵
+  zh-CN: Listary弹出菜单关联热键
+  de: Hotkey für das Listary-Popupmenü
+  es: Atajo del menú emergente de Listary
+  pt-BR: Atalho do menu pop-up do Listary
+  ja: Listary ポップアップメニューのホットキー
+  ru: "Горячая клавиша меню Listary"
+  fr: "Raccourci du menu contextuel de Listary"
+  ko: "Listary 팝업 메뉴 단축키"
+  th: "ปุ่มลัดเมนูป๊อปอัป Listary"
+  vi: Phím tắt menu bật lên Listary
+  it: Scorciatoia del menu a comparsa di Listary
+  pl: Skrót menu podręcznego Listary
+  uk: Гаряча клавіша спливного меню Listary
+  sk: Klávesová skratka kontextového menu Listary
+  cs: Klávesová zkratka kontextové nabídky Listary
 settings.status_marks:
   en: "Show status marks"
   zh-TW: "顯示狀態標記"

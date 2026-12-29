@@ -1894,10 +1894,9 @@ impl Explorer {
                     // Double click on empty space runs the chosen action; presses on items are
                     // handled by the row.
                     if this.press.twice_on_empty(is_double_click(e.click_count)) {
-                        let action = crate::settings::SettingsStore::global(cx)
-                            .read(cx)
-                            .settings
-                            .double_click_empty;
+                        let settings = crate::settings::SettingsStore::global(cx).read(cx);
+                        let action = settings.settings.double_click_empty;
+                        let hotkey = settings.settings.listary_hotkey.clone();
                         match action {
                             DoubleClickEmpty::None => {}
                             DoubleClickEmpty::Up => {
@@ -1907,7 +1906,7 @@ impl Explorer {
                             }
                             DoubleClickEmpty::Listary => {
                                 this.marquee = None;
-                                crate::listary::show_menu();
+                                crate::listary::show_menu(&hotkey);
                                 return;
                             }
                         }

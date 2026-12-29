@@ -78,6 +78,7 @@ mod kit;
 mod known_folder_icons;
 mod layout_entry;
 mod lazy_submenus;
+mod listary_hotkey;
 mod list_inset;
 mod list_parity;
 mod list_view;

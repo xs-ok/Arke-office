@@ -8,15 +8,20 @@
 
 use std::borrow::Cow;
 
-use gpui::{AnyElement, ClickEvent, Context, Entity, Focusable as _, Window, prelude::*};
+use gpui::{
+    AnyElement, ClickEvent, Context, Entity, Focusable as _, KeyDownEvent, Window, prelude::*,
+    div,
+};
 
 use super::rows::{
     card, choice, command_field, set, sub_row, sub_row_with, switch, text_button, two_controls,
 };
 use super::{Page, SettingsPanel};
+use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::Choice;
 use crate::explorer::drop_policy::DragDefault;
+use crate::keynav::KeyStop as _;
 use crate::settings::{DoubleClickEmpty, NavScope, Settings, SettingsStore};
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
@@ -220,6 +225,54 @@ pub(super) fn double_click_empty(p: &Page<'_>, _: &mut Context<SettingsPanel>) -
             p.ui,
         ),
     )
+}
+
+/// Listary's popup-menu hotkey, a field like a key recorder: click it (or press Enter or Space on
+/// it) and the next key that can be sent becomes the hotkey. While waiting, any other key is
+/// consumed; Esc gives up. Shown only while empty-space double-click opens Listary's menu.
+pub(super) fn listary_hotkey(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    let recording = p.panel.listary_hotkey_recording.is_some();
+    let shown = if recording {
+        t!("shortcuts.press").into_owned()
+    } else {
+        crate::commands::display(&p.s.listary_hotkey, cx)
+    };
+    let focused = p.panel.listary_hotkey_focus.is_focused(p.window);
+    let control = crate::components::field_frame(focused || recording)
+        .id("listary-hotkey")
+        .debug_selector(|| "listary-hotkey".into())
+        .w(theme::width_for_text(240.))
+        .max_w_full()
+        .text_size(theme::fs_12())
+        .cursor_pointer()
+        .hover(|s| s.border_color(theme::line_strong()))
+        .when(recording, |d| {
+            d.bg(theme::signal_wash()).border_color(theme::signal_line())
+        })
+        .a11y_row_button(gpui::SharedString::from(shown.clone()))
+        .key_stop()
+        .track_focus(&p.panel.listary_hotkey_focus)
+        .on_mouse_down_out(cx.listener(
+            |this, _: &gpui::MouseDownEvent, _, cx| this.stop_listary_hotkey(cx),
+        ))
+        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+            window.focus(&this.listary_hotkey_focus, cx);
+            this.record_listary_hotkey(cx);
+        }))
+        .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+            this.listary_hotkey_key(event, cx);
+        }))
+        .child(
+            div()
+                .text_color(if recording {
+                    theme::text_muted()
+                } else {
+                    theme::text()
+                })
+                .child(shown),
+        )
+        .into_any_element();
+    sub_row(t!("settings.listary_hotkey"), control)
 }
 
 /// What back and forward move through.

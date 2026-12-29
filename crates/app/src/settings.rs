@@ -1322,6 +1322,9 @@ pub(crate) struct Settings {
     pub(crate) external_copy: String,
     /// What a double click on empty list space does.
     pub(crate) double_click_empty: DoubleClickEmpty,
+    /// Listary's popup-menu hotkey, sent when empty space is double-clicked with
+    /// [`DoubleClickEmpty::Listary`]. Stored in the shortcut spelling (`ctrl-alt-m`).
+    pub(crate) listary_hotkey: String,
     /// Compute folder sizes in the background (local disks only).
     pub(crate) folder_sizes: bool,
     /// Treat dot-prefixed items (`.git`, `.vscode`) as hidden.
@@ -1622,6 +1625,7 @@ impl Default for Settings {
             verify_copies: false,
             external_copy: String::new(),
             double_click_empty: DoubleClickEmpty::None,
+            listary_hotkey: "ctrl-alt-m".to_owned(),
             folder_sizes: true,
             // As every Linux file manager does: the home folder is full of them.
             hide_dotfiles: cfg!(unix),
@@ -2408,6 +2412,26 @@ mod tests {
         assert_eq!(
             parse(r#"{"double_click_empty": "from-a-later-version"}"#).double_click_empty,
             DoubleClickEmpty::None
+        );
+    }
+
+    /// The Listary menu hotkey starts at the old fixed chord, reads a user's choice, and is
+    /// written back with the other settings.
+    #[test]
+    fn the_listary_hotkey_defaults_and_round_trips() {
+        let parse = |json: &str| {
+            parse_settings(json.as_bytes(), std::path::Path::new("settings.json")).unwrap()
+        };
+        assert_eq!(parse("{}").listary_hotkey, "ctrl-alt-m");
+
+        let custom = parse(r#"{"listary_hotkey":"alt-space"}"#);
+        assert_eq!(custom.listary_hotkey, "alt-space");
+        let saved = serde_json::to_vec(&custom).unwrap();
+        assert_eq!(
+            parse_settings(&saved, std::path::Path::new("settings.json"))
+                .unwrap()
+                .listary_hotkey,
+            "alt-space"
         );
     }
 

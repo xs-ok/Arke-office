@@ -6,16 +6,13 @@
 
 use crate::platform::hotkey::{Chord, press};
 
-/// Listary's Options › Hotkey › "Show popup menu".
-const LISTARY_MENU_HOTKEY: &str = "ctrl-alt-m";
-
 /// Sends Listary's "Show popup menu" hotkey, so Listary opens its menu at the pointer.
-pub(crate) fn show_menu() {
-    let Some(chord) = Chord::parse(LISTARY_MENU_HOTKEY) else {
-        log::warn!("Listary menu hotkey {LISTARY_MENU_HOTKEY} is not a key chord");
+pub(crate) fn show_menu(hotkey: &str) {
+    let Some(chord) = Chord::parse(hotkey) else {
+        log::warn!("Listary menu hotkey {hotkey} is not a key chord");
         return;
     };
     if !press(&chord) {
-        log::warn!("could not send Listary menu hotkey {LISTARY_MENU_HOTKEY}");
+        log::warn!("could not send Listary menu hotkey {hotkey}");
     }
 }

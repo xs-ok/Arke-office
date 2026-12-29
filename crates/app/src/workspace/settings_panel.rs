@@ -36,7 +36,9 @@ use gpui::{
 use super::Workspace;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
+use crate::commands;
 use crate::keynav::KeyStop as _;
+use crate::platform::hotkey::Chord;
 use crate::redraw::Stores;
 use crate::scrollbar::ScrollbarDrag;
 use crate::settings::{Accent, NewTabAction, Settings, SettingsStore, StartLocation};
@@ -216,6 +218,9 @@ pub(crate) struct SettingsPanel {
     boxes_language: crate::settings::Language,
     /// Keyboard shortcuts: search and the key being recorded.
     shortcuts: shortcuts::Page,
+    /// The Listary popup-menu hotkey field, and whether its next key is being recorded.
+    listary_hotkey_focus: FocusHandle,
+    listary_hotkey_recording: Option<Subscription>,
     backup: Option<backup::BackupNote>,
     /// Open dropdown.
     dropdown: Option<rows::Dropdown>,
@@ -842,6 +847,10 @@ impl SettingsPanel {
                 this.on_command_input(input, event, |s| &mut s.external_preview_switch, window, cx);
             },
         ));
+        let listary_hotkey_focus = stop_handle(cx);
+        subscriptions.push(cx.on_blur(&listary_hotkey_focus, window, |this, _, cx| {
+            this.stop_listary_hotkey(cx);
+        }));
         // The settings change from anywhere (the swatches, an image's context menu, another
         // window): the boxes follow and the page redraws.
         let store = SettingsStore::global(cx);
@@ -926,6 +935,8 @@ impl SettingsPanel {
             switch_input,
             boxes_language: settings.language,
             shortcuts,
+            listary_hotkey_focus,
+            listary_hotkey_recording: None,
             backup: None,
             dropdown: None,
             list_scroll: UniformListScrollHandle::new(),
@@ -1018,6 +1029,69 @@ impl SettingsPanel {
             return;
         }
         cx.emit(SettingsEvent::Close);
+    }
+
+    /// Starts recording the Listary popup-menu hotkey from the field's next key, taking key presses
+    /// before the window's shortcuts do. Recording ends when the subscription is dropped.
+    fn record_listary_hotkey(&mut self, cx: &mut Context<Self>) {
+        if self.listary_hotkey_recording.is_some() {
+            return;
+        }
+        let this = cx.entity().downgrade();
+        let keys = cx.intercept_keystrokes(move |event, _, cx| {
+            let key = event.keystroke.clone();
+            let used = this.update(cx, |this, cx| this.listary_hotkey_pressed(&key, cx));
+            if used.unwrap_or(true) {
+                cx.stop_propagation();
+            }
+        });
+        self.listary_hotkey_recording = Some(keys);
+        cx.notify();
+    }
+
+    /// Stops recording the Listary hotkey, if it was. The field shows the current hotkey again.
+    fn stop_listary_hotkey(&mut self, cx: &mut Context<Self>) {
+        if self.listary_hotkey_recording.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    /// A key at the Listary hotkey field: Enter or Space starts recording. While recording, the
+    /// window's keys are taken before shortcuts (`record_listary_hotkey`).
+    fn listary_hotkey_key(&mut self, event: &gpui::KeyDownEvent, cx: &mut Context<Self>) {
+        if self.listary_hotkey_recording.is_some() {
+            return;
+        }
+        let key = &event.keystroke;
+        if !key.modifiers.modified() && matches!(key.key.as_str(), "enter" | "space") {
+            self.record_listary_hotkey(cx);
+            cx.stop_propagation();
+        }
+    }
+
+    /// A key taken while recording: Esc gives up and the first key that can be sent becomes the
+    /// hotkey. Other keys are consumed, so they don't trigger what they normally do.
+    fn listary_hotkey_pressed(&mut self, key: &gpui::Keystroke, cx: &mut Context<Self>) -> bool {
+        if self.listary_hotkey_recording.is_none() {
+            return false;
+        }
+        if key.key == "escape" && !key.modifiers.modified() {
+            self.stop_listary_hotkey(cx);
+            return true;
+        }
+        if !commands::assignable(key) {
+            return true;
+        }
+        let Some(chord) = commands::chord_of(key) else {
+            return true;
+        };
+        if Chord::parse(&chord).is_none() {
+            return true;
+        }
+        self.stop_listary_hotkey(cx);
+        rows::set(cx, |s| s.listary_hotkey = chord);
+        cx.notify();
+        true
     }
 
     /// Context menu › "Customize menu order": its page, from the top, the keyboard on it (#1431).
@@ -1177,6 +1251,7 @@ impl SettingsPanel {
         let mut changed = self.search.left(cx);
         if self.category != ix {
             self.category = ix;
+            self.listary_hotkey_recording = None;
             self.dropdown = None;
             self.menu_editor = None;
             self.own_commands.leave();

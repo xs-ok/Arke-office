@@ -21,7 +21,9 @@ use super::{
     own_commands, reset, search, search_page, shortcuts, sorting, startup, tabs_sidebar,
 };
 use crate::assets::Icon;
-use crate::settings::{HomePart, Language, NewTabAction, Settings, StartLocation};
+use crate::settings::{
+    DoubleClickEmpty, HomePart, Language, NewTabAction, Settings, StartLocation,
+};
 use crate::theme;
 
 use GroupId as G;
@@ -911,6 +913,16 @@ pub(super) static ROWS: &[Row] = &[
         &files::double_click_empty_options(),
         &s.double_click_empty
     ))),
+    Row::new(
+        (P::Browsing, G::Clicking, 55),
+        "listary-hotkey",
+        "settings.listary_hotkey",
+        files::listary_hotkey,
+    )
+    .sub()
+    .when(|p| p.s.double_click_empty == DoubleClickEmpty::Listary)
+    .words(&["listary", "hotkey", "shortcut", "key"])
+    .holds(private!(listary_hotkey, |s| s.listary_hotkey.clone().into())),
     Row::new(
         (P::Browsing, G::Clicking, 60),
         "nav-scope",

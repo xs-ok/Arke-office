@@ -790,13 +790,9 @@ impl HomePage {
         {
             return;
         }
-        if SettingsStore::global(cx)
-            .read(cx)
-            .settings
-            .double_click_empty
-            == DoubleClickEmpty::Listary
-        {
-            crate::listary::show_menu();
+        let settings = SettingsStore::global(cx).read(cx);
+        if settings.settings.double_click_empty == DoubleClickEmpty::Listary {
+            crate::listary::show_menu(&settings.settings.listary_hotkey);
         }
     }
 
