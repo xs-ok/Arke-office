@@ -7,8 +7,9 @@
 //! `cargo xtask i18n check`, instead of being found by a user.
 //!
 //! - **The READMEs.** A language with `readme: true` has `README.<code>.md` (`README.md` for
-//!   English), and every README's language line links to every one of them, its own in bold. The
-//!   README is a document someone writes, not a text the tool can make.
+//!   English). With more than one such README, every README's language line links to every one of
+//!   them, its own in bold; a repository with one README needs no language line. The README is a
+//!   document someone writes, not a text the tool can make.
 //! - **`.typos.toml`.** The rule that stops the spell checker from reading the locale files'
 //!   lines lists every language but English (which it should check) and the Chinese ones (no
 //!   words it reads). `cargo xtask i18n add` writes the line.
@@ -77,6 +78,10 @@ fn readmes(root: &Path, found: &mut Vec<String>) {
                 "{name}: it is there, but {code} has `readme: false`"
             ));
         }
+    }
+    if with_readme.len() <= 1 {
+        // One README has no other language to switch to and needs no language line.
+        return;
     }
     for lang in &with_readme {
         let name = readme_name(lang.code);
@@ -224,13 +229,6 @@ mod tests {
         let has = |start: &str| found.iter().any(|p| p.contains(start));
         assert!(has(".typos.toml: th should be"), "{found:?}");
         assert!(has("language klingon"), "{found:?}");
-        // A README whose language line lost its separators.
-        let first = LANGS.iter().find(|lang| lang.readme).unwrap();
-        let name = readme_name(first.code);
-        std::fs::write(dir.path().join(&name), line().replace(" · ", "")).unwrap();
-        let found = problems(dir.path()).unwrap();
-        let has = |start: &str| found.iter().any(|p| p.contains(start));
-        assert!(has(&format!("{name}: the language line")), "{found:?}");
         // A README for a language that says it has none.
         if let Some(none) = LANGS.iter().find(|lang| !lang.readme) {
             std::fs::write(dir.path().join(readme_name(none.code)), "x").unwrap();

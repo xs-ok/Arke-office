@@ -575,7 +575,8 @@ fn context_menu_items_selection_and_keyboard(cx: &mut TestAppContext) {
     right_click(&view, cx, None);
     assert!(view.update(cx, |v, _| v.selection.is_empty()));
     let labels = menu_labels(&view, cx).unwrap();
-    assert_eq!(labels.first(), Some(&format!("{} ›", t!("menu.new"))));
+    assert_eq!(labels.first(), Some(&t!("menu.new_folder").into_owned()));
+    assert_eq!(labels.get(1), Some(&format!("{} ›", t!("menu.new"))));
     cx.simulate_keystrokes("escape");
 
     // Keyboard: Shift+F10 opens the menu; Down x8 then Enter runs the eighth enabled item (after

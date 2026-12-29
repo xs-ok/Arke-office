@@ -75,6 +75,19 @@ fn render(path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, Platform
     let decoded = arke_core::thumbs::load_image(&png, image::ImageFormat::Png)
         .map_err(|e| PlatformError::Io(std::io::Error::other(e)))?
         .into_rgba8();
+    // Windows can render at the display's scale when the caller isn't DPI aware, which makes
+    // the bitmap larger than the requested destination. Fit it back to the exact fitting size
+    // so `max` is the caller's bound whatever the display scale is.
+    let decoded = if (decoded.width(), decoded.height()) == (width, height) {
+        decoded
+    } else {
+        image::imageops::resize(
+            &decoded,
+            width,
+            height,
+            image::imageops::FilterType::Lanczos3,
+        )
+    };
     Ok(PdfRender {
         pages,
         image: Thumbnail {

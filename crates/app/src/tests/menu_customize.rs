@@ -1219,10 +1219,11 @@ fn another_command_in_the_icon_row_takes_the_names_away(cx: &mut TestAppContext)
     right_click(&view, cx, None);
     assert_eq!(
         icon_buttons(&view, cx),
-        (true, vec![(copy_path.clone(), true)])
+        (true, vec![(copy_path.clone(), true), (new_folder.clone(), true)])
     );
     let labels = menu_labels(&view, cx).unwrap();
     assert!(!labels.contains(&copy_path), "{labels:?}");
+    assert!(!labels.contains(&new_folder), "{labels:?}");
     cx.simulate_keystrokes("escape");
 
     change(cx, |st| {

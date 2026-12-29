@@ -1815,7 +1815,7 @@ fn shown(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> Vec<String> {
 }
 
 /// A context menu is open, opened at `at` in the main window: the folder's (its first row is
-/// "New") if `folder`, an item's otherwise.
+/// "New folder", then "New") if `folder`, an item's otherwise.
 fn assert_menu_at(
     view: &Entity<Explorer>,
     cx: &mut VisualTestContext,
@@ -1825,9 +1825,9 @@ fn assert_menu_at(
 ) {
     let labels = menu_labels(view, cx);
     let labels = labels.unwrap_or_else(|| panic!("{what}: no menu open"));
-    let new = format!("{} ›", t!("menu.new"));
+    let new_folder = t!("menu.new_folder").into_owned();
     assert_eq!(
-        labels.first() == Some(&new),
+        labels.first() == Some(&new_folder),
         folder,
         "{what}: the wrong menu: {labels:?}"
     );
@@ -1968,12 +1968,12 @@ fn a_right_click_on_a_tab_or_the_list_replaces_the_other_menu(cx: &mut TestAppCo
         bounds.left() + crate::theme::list_inset() + px(40.),
         bounds.top() + row * 6.5,
     );
-    let new = format!("{} ›", t!("menu.new"));
+    let new_folder = t!("menu.new_folder").into_owned();
 
     right_press(cx, blank);
     assert_eq!(
         menu_labels(&view, cx).and_then(|l| l.first().cloned()),
-        Some(new.clone()),
+        Some(new_folder.clone()),
         "the folder's menu"
     );
     super::side_menus::right_click(cx, "tab-0");
@@ -1995,7 +1995,7 @@ fn a_right_click_on_a_tab_or_the_list_replaces_the_other_menu(cx: &mut TestAppCo
     );
     assert_eq!(
         menu_labels(&view, cx).and_then(|l| l.first().cloned()),
-        Some(new),
+        Some(new_folder),
         "the folder's menu opens"
     );
 }

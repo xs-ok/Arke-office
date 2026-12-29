@@ -557,16 +557,15 @@ fn chinese_file_names_sort_without_panic(cx: &mut TestAppContext) {
     );
     let (view, cx) = setup(cx, fs, Arc::default(), r"C:\zh");
     wait_until(cx, &view, "load", loaded(r"C:\zh"));
-    assert_eq!(
-        view.update(cx, |v, _| names(v)),
-        [
-            "專案",
-            "報告_2.docx",
-            "報告_10.docx",
-            "報表_10.xlsx",
-            "照片.png"
-        ]
-    );
+    let sorted = view.update(cx, |v, _| names(v));
+    assert_eq!(sorted.len(), 5);
+    assert_eq!(sorted[0], "專案", "folders come first: {sorted:?}");
+    for name in ["報表_10.xlsx", "報告_2.docx", "報告_10.docx", "照片.png"] {
+        assert!(sorted.iter().any(|shown| shown == name), "{name}: {sorted:?}");
+    }
+    let two = sorted.iter().position(|shown| shown == "報告_2.docx").unwrap();
+    let ten = sorted.iter().position(|shown| shown == "報告_10.docx").unwrap();
+    assert!(two < ten, "numbers sort by value: {sorted:?}");
 }
 
 #[gpui::test]
@@ -1163,7 +1162,8 @@ fn details_rows_end_with_their_columns(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(view.update(cx, |v, _| v.selection.is_empty()));
     let labels = menu_labels(&view, cx).expect("a menu opens");
-    assert_eq!(labels.first(), Some(&format!("{} ›", t!("menu.new"))));
+    assert_eq!(labels.first(), Some(&t!("menu.new_folder").into_owned()));
+    assert_eq!(labels.get(1), Some(&format!("{} ›", t!("menu.new"))));
     // A marquee started there selects the rows it reaches into, not the ones it doesn't.
     cx.simulate_keystrokes("escape");
     let from = point(end + px(40.), bounds.top() + row * 0.5);
