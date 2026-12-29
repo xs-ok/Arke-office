@@ -4,8 +4,10 @@
 
 //! The name conflict dialog: one per copy or move, listing every item whose name is taken where
 //! it goes (nested ones by their path), with both sides' size and modified date and the newer one
-//! marked, and a choice per item (Keep both, Replace, Skip) plus buttons that set them all. The
-//! job waits on its own thread for the answer (`conflicts::settle_with_user`).
+//! marked, and a choice per item (Keep both, Replace, Skip) plus buttons that set them all. Each
+//! conflict starts with the "Default action for name conflicts" setting where that choice is
+//! allowed, else Keep both. The job waits on its own thread for the answer
+//! (`conflicts::settle_with_user`).
 //!
 //! Like the confirmation dialog (`confirm.rs`) it covers the whole window and owns the keyboard
 //! while open: Enter goes on with the choices shown, Esc cancels (nothing runs), Up and Down move
@@ -258,8 +260,24 @@ impl Explorer {
                 continue;
             }
             let (title, body) = question(&ask);
+            let preferred = crate::settings::SettingsStore::global(cx)
+                .read(cx)
+                .settings
+                .conflict_default;
+            let choices = ask
+                .scan
+                .conflicts
+                .iter()
+                .map(|conflict| {
+                    if conflict.allows(preferred) {
+                        preferred
+                    } else {
+                        Choice::KeepBoth
+                    }
+                })
+                .collect();
             let open = Dialog {
-                choices: vec![Choice::KeepBoth; ask.scan.conflicts.len()],
+                choices,
                 ask,
                 cursor: 0,
                 title: title.into(),

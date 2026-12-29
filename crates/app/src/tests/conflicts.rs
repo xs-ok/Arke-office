@@ -168,6 +168,77 @@ fn each_rows_choice_reaches_the_engine(cx: &mut TestAppContext) {
     assert!(shell.unsettled.lock().is_empty());
 }
 
+/// The default action for name conflicts preselects each row where it is allowed. Replace is
+/// offered for files, but not for a file against a folder, which keeps both; Enter on Continue
+/// then runs the choices the dialog opened with.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_conflict_default_replace_is_preselected_where_it_is_offered(cx: &mut TestAppContext) {
+    let fs = two_folders();
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\src");
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
+            store.update(|settings| settings.conflict_default = Choice::Replace, cx);
+        });
+    });
+    wait_until(cx, &view, "load", loaded(r"C:\src"));
+    view.update(cx, |v, cx| {
+        v.run_transfer(everything(), PathBuf::from(r"C:\dst"), false, cx);
+    });
+    wait_until(cx, &view, "asks", |v| v.conflict_rows().is_some());
+    assert_eq!(
+        rows(&view, cx),
+        [
+            ("a.txt".to_owned(), true, Choice::Replace),
+            (r"Docs\sub\deep.txt".to_owned(), true, Choice::Replace),
+            ("Report".to_owned(), false, Choice::KeepBoth),
+        ],
+        "Replace where offered, Keep both where it isn't"
+    );
+
+    cx.simulate_keystrokes("enter");
+    wait_until(cx, &view, "runs", |v| v.running.count() == 0);
+    assert!(!asking(&view, cx));
+    let [op] = settled(&shell).try_into().unwrap();
+    assert!(
+        op.replaced
+            .iter()
+            .any(|seen| seen.path == PathBuf::from(r"C:\dst\a.txt")),
+        "the preselected Replace reached the copy engine"
+    );
+}
+
+/// Skip can be the default for every conflict, including one that can't be replaced.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_conflict_default_skip_is_preselected_for_every_conflict(cx: &mut TestAppContext) {
+    let fs = two_folders();
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\src");
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
+            store.update(|settings| settings.conflict_default = Choice::Skip, cx);
+        });
+    });
+    wait_until(cx, &view, "load", loaded(r"C:\src"));
+    view.update(cx, |v, cx| {
+        v.run_transfer(everything(), PathBuf::from(r"C:\dst"), false, cx);
+    });
+    wait_until(cx, &view, "asks", |v| v.conflict_rows().is_some());
+    assert_eq!(
+        rows(&view, cx),
+        [
+            ("a.txt".to_owned(), true, Choice::Skip),
+            (r"Docs\sub\deep.txt".to_owned(), true, Choice::Skip),
+            ("Report".to_owned(), false, Choice::Skip),
+        ]
+    );
+    cx.simulate_keystrokes("escape");
+    wait_until(cx, &view, "cancelled", |v| v.running.count() == 0);
+    assert!(!asking(&view, cx));
+}
+
 /// The buttons above the list set every row (Replace only where it is offered), and so do
 /// Ctrl+1, 2, 3; Esc then cancels and nothing runs. A paste asks the same way.
 #[gpui::test]

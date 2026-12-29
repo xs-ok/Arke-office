@@ -5191,6 +5191,24 @@ settings.confirm_recycle_desc:
   uk: Безповоротне видалення завжди потребує підтвердження
   sk: Trvalé odstránenie vždy vyžaduje potvrdenie
   cs: Trvalé odstranění vždy vyžaduje potvrzení
+settings.conflict_default:
+  en: "Default action for name conflicts"
+  zh-TW: "同名檔案的預設處理方式"
+  zh-CN: "同名文件默认处理方式"
+  de: "Standardaktion bei Namenskonflikten"
+  es: "Acción predeterminada para conflictos de nombres"
+  pt-BR: "Ação padrão para conflitos de nomes"
+  ja: "名前が競合したときの既定の動作"
+  ru: "Действие по умолчанию при совпадении имён"
+  fr: "Action par défaut en cas de conflit de noms"
+  ko: "이름이 충돌할 때의 기본 동작"
+  th: "การดำเนินการเริ่มต้นเมื่อชื่อซ้ำกัน"
+  vi: "Hành động mặc định khi trùng tên"
+  it: "Azione predefinita per i conflitti di nome"
+  pl: "Domyślna akcja przy konflikcie nazw"
+  uk: "Дія за замовчуванням у разі збігу імен"
+  sk: "Predvolená akcia pri zhode názvov"
+  cs: "Výchozí akce při shodě názvů"
 settings.drag_default:
   en: "Dragging files with no key held"
   zh-TW: "不按任何鍵拖曳檔案時"

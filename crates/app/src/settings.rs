@@ -1311,6 +1311,9 @@ pub(crate) struct Settings {
     pub(crate) warn_extension_change: bool,
     /// Copies, moves and deletes on the same physical drive run one after another.
     pub(crate) queue_same_drive: bool,
+    /// What each name conflict starts chosen as in the conflict dialog. A conflict that can't
+    /// allow the choice (Replace for a file against a folder) starts as Keep both.
+    pub(crate) conflict_default: crate::explorer::Choice,
     /// Read copies back and compare them with their sources.
     pub(crate) verify_copies: bool,
     /// External copy program: copies and moves go to this command line instead of Arke's engine
@@ -1615,6 +1618,7 @@ impl Default for Settings {
             confirm_recycle: false,
             warn_extension_change: true,
             queue_same_drive: true,
+            conflict_default: crate::explorer::Choice::KeepBoth,
             verify_copies: false,
             external_copy: String::new(),
             double_click_empty: DoubleClickEmpty::None,
@@ -2404,6 +2408,31 @@ mod tests {
         assert_eq!(
             parse(r#"{"double_click_empty": "from-a-later-version"}"#).double_click_empty,
             DoubleClickEmpty::None
+        );
+    }
+
+    /// The default action for name conflicts reads the three names; a value from a later version
+    /// leaves the current default (Keep both).
+    #[test]
+    fn the_conflict_default_reads_the_three_choices() {
+        let parse = |json: &str| {
+            parse_settings(json.as_bytes(), std::path::Path::new("settings.json")).unwrap()
+        };
+        assert_eq!(
+            parse("{}").conflict_default,
+            crate::explorer::Choice::KeepBoth
+        );
+        assert_eq!(
+            parse(r#"{"conflict_default": "replace"}"#).conflict_default,
+            crate::explorer::Choice::Replace
+        );
+        assert_eq!(
+            parse(r#"{"conflict_default": "skip"}"#).conflict_default,
+            crate::explorer::Choice::Skip
+        );
+        assert_eq!(
+            parse(r#"{"conflict_default": "from-a-later-version"}"#).conflict_default,
+            crate::explorer::Choice::KeepBoth
         );
     }
 

@@ -15,6 +15,7 @@ use super::rows::{
 };
 use super::{Page, SettingsPanel};
 use crate::assets::Icon;
+use crate::explorer::Choice;
 use crate::explorer::drop_policy::DragDefault;
 use crate::settings::{DoubleClickEmpty, NavScope, Settings, SettingsStore};
 use crate::text_input::{InputEvent, TextInput};
@@ -282,6 +283,31 @@ pub(super) fn drag_default(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyE
             &drag_default_options(),
             p.s.drag_default,
             |st, v| st.drag_default = v,
+            p.ui,
+        ),
+    )
+}
+
+/// What each conflict starts chosen as in the name conflict dialog.
+pub(super) fn conflict_default_options() -> [(Choice, Cow<'static, str>); 3] {
+    [
+        (Choice::KeepBoth, t!("conflict.keep_both")),
+        (Choice::Replace, t!("conflict.replace")),
+        (Choice::Skip, t!("conflict.skip")),
+    ]
+}
+
+/// The default action for every conflict when a copy or move asks how to settle its names.
+pub(super) fn conflict_default(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::Warning,
+        t!("settings.conflict_default"),
+        None,
+        choice(
+            "conflict-default",
+            &conflict_default_options(),
+            p.s.conflict_default,
+            |st, v| st.conflict_default = v,
             p.ui,
         ),
     )

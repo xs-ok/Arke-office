@@ -292,6 +292,7 @@ fn every_page_is_searched(cx: &mut TestAppContext) {
                 "settings.drag_default",
                 "settings.fast_copy",
                 "settings.queue_same_drive",
+                "settings.conflict_default",
                 "settings.verify_copies",
                 "settings.fast_recycle",
                 "settings.confirm_recycle",

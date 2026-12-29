@@ -1327,6 +1327,24 @@ pub(super) static ROWS: &[Row] = &[
     )
     .holds(on_off!(queue_same_drive)),
     Row::new(
+        (P::FileOps, G::Copy, 35),
+        "conflict-default",
+        "settings.conflict_default",
+        files::conflict_default,
+    )
+    .words(&[
+        "conflict",
+        "same name",
+        "name conflict",
+        "overwrite",
+        "replace",
+        "skip",
+    ])
+    .holds(plain!(conflict_default, |s| label_of(
+        &files::conflict_default_options(),
+        &s.conflict_default
+    ))),
+    Row::new(
         (P::FileOps, G::Copy, 40),
         "verify-copies",
         "settings.verify_copies",

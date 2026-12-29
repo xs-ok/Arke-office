@@ -37,9 +37,13 @@ use super::AppEvent;
 use crate::shell::{FileOp, Landing, OpOutcome, OpProgress, Placed, Seen, SettledOp};
 
 /// What the user chose for one conflicting item.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum Choice {
     /// It lands under a free name ("a (2).txt"), beside what is there.
+    #[default]
     KeepBoth,
     /// It replaces the file of its name.
     Replace,
