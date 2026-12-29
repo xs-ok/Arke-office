@@ -2,3 +2,6 @@
 *.pdb
 /dist
 /dist-fast
+/Development Documentation
+*仓库管理入口.vbs
+测试入口.cmd
