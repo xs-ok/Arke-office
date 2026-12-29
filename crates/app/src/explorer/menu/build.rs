@@ -730,6 +730,13 @@ impl Explorer {
             let none = NewList::default();
             let new = new_rows(new_list.unwrap_or(&none));
             let mut entries = vec![
+                // The same `new_folder` entry as a folder's own row, so Settings can move or
+                // turn it off without changing the "New" submenu beside it.
+                item(
+                    lab("new_folder", t!("menu.new_folder")),
+                    None,
+                    C::NewFolder,
+                ),
                 Self::new_submenu(new),
                 item_if(
                     self.can_paste_here(),

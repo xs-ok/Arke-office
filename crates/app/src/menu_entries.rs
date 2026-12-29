@@ -230,6 +230,7 @@ menu_entries! {
         }
         entry("new_folder", Icon::FolderPlus, &["menu.new_folder"]) => {
             C::NewFolderIn => row("new_folder").puts_in(),
+            C::NewFolder => row("new_folder").id("new_folder").puts_in(),
         }
         entry("new", Icon::Plus, &["menu.new"]).core().row_only() => {}
         // The empty space's and a folder's "Paste" are two actions built in other places, so two
@@ -407,7 +408,6 @@ menu_entries! {
         C::DropShortcut => plain().glyph(Icon::External),
         C::DropRecycle | C::DropDelete | C::ClearHistory => plain().glyph(Icon::Trash),
         C::DeleteForever => plain().glyph(Icon::Trash).takes_away(),
-        C::NewFolder => plain().glyph(Icon::FolderPlus).id("new_folder").puts_in(),
         C::NewTextFile | C::NewFileIn => plain().glyph(Icon::Plus).puts_in(),
         C::NewShortcut => plain().glyph(Icon::External).local(),
         C::NewOfType(_) | C::Shell(_) => plain().local(),

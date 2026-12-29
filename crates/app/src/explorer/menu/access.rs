@@ -314,12 +314,12 @@ mod access_tests {
         ),
         (
             "background",
-            "new paste redo_op view sort_by refresh copy_path open_explorer terminal fav_add \
+            "new_folder new paste redo_op view sort_by refresh copy_path open_explorer terminal fav_add \
          props more undo paste_shortcut",
         ),
         (
             "background_rm",
-            "new paste redo_op view sort_by refresh copy_path open_explorer terminal fav_remove \
+            "new_folder new paste redo_op view sort_by refresh copy_path open_explorer terminal fav_remove \
          props more undo paste_shortcut",
         ),
         (
@@ -344,12 +344,12 @@ mod access_tests {
         ("status_off", "tags_on"),
         (
             "background_op",
-            "new paste redo_op view sort_by refresh copy_path open_explorer terminal fav_add \
+            "new_folder new paste redo_op view sort_by refresh copy_path open_explorer terminal fav_add \
          props more undo_op",
         ),
         (
             "background_rm_op",
-            "new paste redo_op view sort_by refresh copy_path open_explorer terminal fav_remove \
+            "new_folder new paste redo_op view sort_by refresh copy_path open_explorer terminal fav_remove \
          props more undo_op",
         ),
         // The sidebar's, Home's and the tab strip's menus (#795). A drive or network place has its

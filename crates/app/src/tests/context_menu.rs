@@ -23,8 +23,10 @@ fn background_menu_new_text_file_and_more_options(cx: &mut TestAppContext) {
 
     right_click(&view, cx, None);
     let labels = menu_labels(&view, cx).unwrap();
-    // New folder and New text document are in "New", at the top (#190).
-    assert_eq!(labels[0], format!("{} ›", t!("menu.new")));
+    // New folder is a row of its own at the top, and "New" keeps the other ways to make one
+    // (#190). The standalone entry is the one Settings customizes.
+    assert_eq!(labels[0], t!("menu.new_folder").into_owned());
+    assert_eq!(labels[1], format!("{} ›", t!("menu.new")));
     super::popup_menus::highlight_row(cx, &t!("menu.new"));
     cx.simulate_keystrokes("right");
     assert_eq!(
@@ -68,6 +70,35 @@ fn background_menu_new_text_file_and_more_options(cx: &mut TestAppContext) {
         [FileOp::NewFile {
             parent: PathBuf::from(r"C:\t"),
             name: second.clone(),
+        }]
+    );
+}
+
+/// The standalone "New folder" row of empty space makes the folder in the folder shown, without
+/// going through "New".
+#[gpui::test]
+fn background_menu_new_folder_row_creates_the_folder(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\n", Vec::new());
+    let shell = Arc::new(FakeShell::default());
+    apply_to_fake_fs(&fs, &shell);
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\n");
+    wait_until(cx, &view, "load", loaded(r"C:\n"));
+
+    right_click(&view, cx, None);
+    let labels = menu_labels(&view, cx).unwrap();
+    assert_eq!(labels[0], t!("menu.new_folder").into_owned());
+    super::popup_menus::highlight_row(cx, &t!("menu.new_folder"));
+    cx.simulate_keystrokes("enter");
+    let name = t!("ops.new_folder_name").into_owned();
+    wait_until(cx, &view, "new folder appears in rename mode", |v| {
+        v.renaming.as_ref().is_some_and(|r| &*r.name == name.as_str())
+    });
+    assert_eq!(
+        shell.ops(),
+        [FileOp::NewFolder {
+            parent: PathBuf::from(r"C:\n"),
+            name,
         }]
     );
 }

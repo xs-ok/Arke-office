@@ -756,6 +756,7 @@ fn several() -> Vec<MenuEntry> {
 fn background() -> Vec<MenuEntry> {
     use MenuCommand as C;
     vec![
+        row(C::NewFolder),
         submenu("new", t!("menu.new"), Some(Icon::Plus), "new"),
         row(C::Paste),
         row(C::PasteShortcut),

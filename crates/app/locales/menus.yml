@@ -3402,9 +3402,9 @@ access.new_folder:
   vi: T
   it: C
   pl: "Y"
-  uk: Н
+  uk: А
   sk: E
-  cs: S
+  cs: "Á"
 access.new_sub_folder:
   en: "F"
   zh-TW: "F"
@@ -4193,15 +4193,15 @@ access.paste_shortcut:
   zh-TW: "S"
   zh-CN: "S"
   de: "V"
-  es: "E"
+  es: "G"
   pt-BR: "H"
   ja: "S"
-  ru: "Я"
+  ru: "Л"
   fr: "O"
   ko: "S"
   th: "S"
   vi: "N"
-  it: C
+  it: M
   pl: R
   uk: Л
   sk: K
@@ -4257,7 +4257,7 @@ access.undo_op:
   vi: H
   it: A
   pl: "N"
-  uk: А
+  uk: К
   sk: I
   cs: Ě
 access.redo_op:
@@ -4284,7 +4284,7 @@ access.refresh:
   zh-CN: "E"
   de: "K"
   es: "A"
-  pt-BR: "T"
+  pt-BR: "U"
   ja: "E"
   ru: "Б"
   fr: "S"

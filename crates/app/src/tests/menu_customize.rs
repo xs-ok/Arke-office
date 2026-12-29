@@ -145,6 +145,41 @@ fn the_new_entries_are_grouped_and_move_to_new_folder_can_be_hidden(cx: &mut Tes
     }
 }
 
+/// Empty space has its own "New folder" row that Settings can turn off without taking the folder
+/// out of "New". Hiding the row hides it on empty space; the submenu keeps every choice.
+#[gpui::test]
+fn background_new_folder_is_customizable_apart_from_new(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\n", vec![file("a.txt", 1)]);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\n");
+    wait_until(cx, &view, "load", loaded(r"C:\n"));
+    let new = format!("{} ›", t!("menu.new"));
+    let new_folder = t!("menu.new_folder").into_owned();
+    let in_new = t!("menu.new_sub_folder").into_owned();
+
+    right_click(&view, cx, None);
+    let labels = menu_labels(&view, cx).unwrap();
+    assert_eq!(labels[0], new_folder, "{labels:?}");
+    assert!(labels.contains(&new), "{labels:?}");
+    highlight(cx, &t!("menu.new"));
+    cx.simulate_keystrokes("right");
+    assert_eq!(labels_at(&view, cx, 1).first(), Some(&in_new));
+    cx.simulate_keystrokes("escape escape");
+
+    change(cx, |st| st.menu_hidden = vec!["new_folder".into()]);
+    right_click(&view, cx, None);
+    let labels = menu_labels(&view, cx).unwrap();
+    assert!(!labels.contains(&new_folder), "{labels:?}");
+    assert!(labels.contains(&new), "the New submenu stays: {labels:?}");
+    highlight(cx, &t!("menu.new"));
+    cx.simulate_keystrokes("right");
+    assert_eq!(
+        labels_at(&view, cx, 1).first(),
+        Some(&in_new),
+        "hiding the standalone row leaves the folder in New"
+    );
+}
+
 /// The blank-space menu's "Sort by" goes with "View" and "Refresh": the one switch of the list
 /// turns all three off (#1372).
 #[gpui::test]

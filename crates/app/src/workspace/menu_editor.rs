@@ -3066,7 +3066,7 @@ mod tests {
             ),
             (
                 K::Background,
-                "new paste paste_shortcut undo - view - pin terminal copy_path reveal properties - more_options",
+                "new_folder new paste paste_shortcut undo - view - pin terminal copy_path reveal properties - more_options",
             ),
             (
                 K::Side,
@@ -3089,7 +3089,7 @@ mod tests {
             ),
             (
                 K::Background,
-                "new paste paste_shortcut undo - view - pin terminal - copy_path reveal properties \
+                "new_folder new paste paste_shortcut undo - view - pin terminal - copy_path reveal properties \
                  - more_options",
             ),
             (
@@ -3183,7 +3183,7 @@ mod tests {
             ),
             (
                 K::Background,
-                "new paste paste_shortcut undo - view - pin - terminal reveal copy_path properties \
+                "new_folder new paste paste_shortcut undo - view - pin - terminal reveal copy_path properties \
                  more_options",
             ),
             (
@@ -3424,11 +3424,16 @@ mod tests {
         assert!(cross_by_key(&mut s, file, &open, KeyMove::Later).is_some());
         assert_eq!((buttons(file, &s), labels(file, &s)), (four, before));
 
-        // The first row of the empty space's menu is "New", a submenu: said, and not taken.
+        // With the folder row moved below it, the first row of empty space is "New", a submenu:
+        // said, and not taken.
         let new = MenuOwner::Entry("new");
         let mut s = Settings::default();
+        let dragged = dragged(new.clone());
+        drop_row(&mut s, MenuKind::Background, &dragged, 0);
+        assert_eq!(at(MenuKind::Background, &s, &new), 0);
+        let before = s.menu_layout.clone();
         assert!(cross_by_key(&mut s, MenuKind::Background, &new, KeyMove::Earlier).is_some());
-        assert!(s.menu_layout.is_empty());
+        assert_eq!(s.menu_layout, before);
     }
 
     /// Shift+Alt with the arrows moves a row one place among the menu's rows; a line added shows
