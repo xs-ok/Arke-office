@@ -1,0 +1,513 @@
+diff --git a/crates/app/locales/settings.yml b/crates/app/locales/settings.yml
+index 8a538b15..b65a5b47 100644
+--- a/crates/app/locales/settings.yml
++++ b/crates/app/locales/settings.yml
+@@ -5353,6 +5353,24 @@ settings.double_click_listary:
+   uk: Меню Listary
+   sk: Ponuka Listary
+   cs: Nabídka Listary
++settings.listary_hotkey:
++  en: Listary popup menu hotkey
++  zh-TW: Listary 彈出選單關聯熱鍵
++  zh-CN: Listary弹出菜单关联热键
++  de: Hotkey für das Listary-Popupmenü
++  es: Atajo del menú emergente de Listary
++  pt-BR: Atalho do menu pop-up do Listary
++  ja: Listary ポップアップメニューのホットキー
++  ru: "Горячая клавиша меню Listary"
++  fr: "Raccourci du menu contextuel de Listary"
++  ko: "Listary 팝업 메뉴 단축키"
++  th: "ปุ่มลัดเมนูป๊อปอัป Listary"
++  vi: Phím tắt menu bật lên Listary
++  it: Scorciatoia del menu a comparsa di Listary
++  pl: Skrót menu podręcznego Listary
++  uk: Гаряча клавіша спливного меню Listary
++  sk: Klávesová skratka kontextového menu Listary
++  cs: Klávesová zkratka kontextové nabídky Listary
+ settings.status_marks:
+   en: "Show status marks"
+   zh-TW: "顯示狀態標記"
+diff --git a/crates/app/src/explorer/view/list.rs b/crates/app/src/explorer/view/list.rs
+index 3d778842..c578e580 100644
+--- a/crates/app/src/explorer/view/list.rs
++++ b/crates/app/src/explorer/view/list.rs
+@@ -1894,10 +1894,9 @@ impl Explorer {
+                     // Double click on empty space runs the chosen action; presses on items are
+                     // handled by the row.
+                     if this.press.twice_on_empty(is_double_click(e.click_count)) {
+-                        let action = crate::settings::SettingsStore::global(cx)
+-                            .read(cx)
+-                            .settings
+-                            .double_click_empty;
++                        let settings = crate::settings::SettingsStore::global(cx).read(cx);
++                        let action = settings.settings.double_click_empty;
++                        let hotkey = settings.settings.listary_hotkey.clone();
+                         match action {
+                             DoubleClickEmpty::None => {}
+                             DoubleClickEmpty::Up => {
+@@ -1907,7 +1906,7 @@ impl Explorer {
+                             }
+                             DoubleClickEmpty::Listary => {
+                                 this.marquee = None;
+-                                crate::listary::show_menu();
++                                crate::listary::show_menu(&hotkey);
+                                 return;
+                             }
+                         }
+diff --git a/crates/app/src/home.rs b/crates/app/src/home.rs
+index 09ff12a4..aa44793d 100644
+--- a/crates/app/src/home.rs
++++ b/crates/app/src/home.rs
+@@ -790,13 +790,9 @@ impl HomePage {
+         {
+             return;
+         }
+-        if SettingsStore::global(cx)
+-            .read(cx)
+-            .settings
+-            .double_click_empty
+-            == DoubleClickEmpty::Listary
+-        {
+-            crate::listary::show_menu();
++        let settings = SettingsStore::global(cx).read(cx);
++        if settings.settings.double_click_empty == DoubleClickEmpty::Listary {
++            crate::listary::show_menu(&settings.settings.listary_hotkey);
+         }
+     }
+ 
+diff --git a/crates/app/src/listary.rs b/crates/app/src/listary.rs
+index 9d00033b..65dfb5ac 100644
+--- a/crates/app/src/listary.rs
++++ b/crates/app/src/listary.rs
+@@ -6,16 +6,13 @@
+ 
+ use crate::platform::hotkey::{Chord, press};
+ 
+-/// Listary's Options › Hotkey › "Show popup menu".
+-const LISTARY_MENU_HOTKEY: &str = "ctrl-alt-m";
+-
+ /// Sends Listary's "Show popup menu" hotkey, so Listary opens its menu at the pointer.
+-pub(crate) fn show_menu() {
+-    let Some(chord) = Chord::parse(LISTARY_MENU_HOTKEY) else {
+-        log::warn!("Listary menu hotkey {LISTARY_MENU_HOTKEY} is not a key chord");
++pub(crate) fn show_menu(hotkey: &str) {
++    let Some(chord) = Chord::parse(hotkey) else {
++        log::warn!("Listary menu hotkey {hotkey} is not a key chord");
+         return;
+     };
+     if !press(&chord) {
+-        log::warn!("could not send Listary menu hotkey {LISTARY_MENU_HOTKEY}");
++        log::warn!("could not send Listary menu hotkey {hotkey}");
+     }
+ }
+diff --git a/crates/app/src/settings.rs b/crates/app/src/settings.rs
+index ed9cc104..73da2a8c 100644
+--- a/crates/app/src/settings.rs
++++ b/crates/app/src/settings.rs
+@@ -1322,6 +1322,9 @@ pub(crate) struct Settings {
+     pub(crate) external_copy: String,
+     /// What a double click on empty list space does.
+     pub(crate) double_click_empty: DoubleClickEmpty,
++    /// Listary's popup-menu hotkey, sent when empty space is double-clicked with
++    /// [`DoubleClickEmpty::Listary`]. Stored in the shortcut spelling (`ctrl-alt-m`).
++    pub(crate) listary_hotkey: String,
+     /// Compute folder sizes in the background (local disks only).
+     pub(crate) folder_sizes: bool,
+     /// Treat dot-prefixed items (`.git`, `.vscode`) as hidden.
+@@ -1622,6 +1625,7 @@ impl Default for Settings {
+             verify_copies: false,
+             external_copy: String::new(),
+             double_click_empty: DoubleClickEmpty::None,
++            listary_hotkey: "ctrl-alt-m".to_owned(),
+             folder_sizes: true,
+             // As every Linux file manager does: the home folder is full of them.
+             hide_dotfiles: cfg!(unix),
+@@ -2411,6 +2415,26 @@ mod tests {
+         );
+     }
+ 
++    /// The Listary menu hotkey starts at the old fixed chord, reads a user's choice, and is
++    /// written back with the other settings.
++    #[test]
++    fn the_listary_hotkey_defaults_and_round_trips() {
++        let parse = |json: &str| {
++            parse_settings(json.as_bytes(), std::path::Path::new("settings.json")).unwrap()
++        };
++        assert_eq!(parse("{}").listary_hotkey, "ctrl-alt-m");
++
++        let custom = parse(r#"{"listary_hotkey":"alt-space"}"#);
++        assert_eq!(custom.listary_hotkey, "alt-space");
++        let saved = serde_json::to_vec(&custom).unwrap();
++        assert_eq!(
++            parse_settings(&saved, std::path::Path::new("settings.json"))
++                .unwrap()
++                .listary_hotkey,
++            "alt-space"
++        );
++    }
++
+     /// The default action for name conflicts reads the three names; a value from a later version
+     /// leaves the current default (Keep both).
+     #[test]
+diff --git a/crates/app/src/settings/read.rs b/crates/app/src/settings/read.rs
+index 941fbb8f..5aded109 100644
+--- a/crates/app/src/settings/read.rs
++++ b/crates/app/src/settings/read.rs
+@@ -216,7 +216,7 @@ macro_rules! settings {
+ settings! {
+     plain:
+         recycle_pinned one_tab_per_folder
+-        double_click_closes_tab preview_pane
++        double_click_closes_tab preview_pane listary_hotkey
+         external_preview external_preview_switch global_search search_skip_build_dirs
+         search_history remember_folders remember_commands home_recent_files
+         search_network_auto
+diff --git a/crates/app/src/tests.rs b/crates/app/src/tests.rs
+index ff8dc513..6d6ed97e 100644
+--- a/crates/app/src/tests.rs
++++ b/crates/app/src/tests.rs
+@@ -78,6 +78,7 @@ mod kit;
+ mod known_folder_icons;
+ mod layout_entry;
+ mod lazy_submenus;
++mod listary_hotkey;
+ mod list_inset;
+ mod list_parity;
+ mod list_view;
+diff --git a/crates/app/src/tests/listary_hotkey.rs b/crates/app/src/tests/listary_hotkey.rs
+new file mode 100644
+index 00000000..f4220786
+--- /dev/null
++++ b/crates/app/src/tests/listary_hotkey.rs
+@@ -0,0 +1,96 @@
++// Copyright (C) 2026 Koimsurai
++// SPDX-License-Identifier: AGPL-3.0-only
++// Additional terms under section 7 of the license: see NOTICE.
++
++//! GPUI tests for the Listary popup-menu hotkey field in Settings: shown with the Listary
++//! empty-space double-click, recording a new key, showing the current key, and hiding again.
++
++use super::kit::change;
++use super::*;
++use crate::settings::DoubleClickEmpty;
++
++fn settings_with<'a>(
++    cx: &'a mut TestAppContext,
++    double_click_empty: DoubleClickEmpty,
++    listary_hotkey: &'static str,
++) -> (Entity<Workspace>, &'a mut VisualTestContext) {
++    let fs = FakeFs::new();
++    fs.insert_dir(r"C:\l", vec![file("a.txt", 1)]);
++    let (ws, cx) = setup_workspace(cx, fs, r"C:\l");
++    let view = ws.update(cx, |ws, _| ws.active_view().clone());
++    wait_until(cx, &view, "load", loaded(r"C:\l"));
++    cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(2400.)));
++    change(cx, |s| {
++        s.double_click_empty = double_click_empty;
++        s.listary_hotkey = listary_hotkey.to_owned();
++    });
++    cx.dispatch_action(crate::workspace::OpenSettings);
++    cx.run_until_parked();
++    settings_category(cx, &t!("settings.page_browsing"));
++    (ws, cx)
++}
++
++/// The Listary hotkey field's accessible name after its row's title, or `None` when it isn't
++/// drawn.
++fn field_label(cx: &mut VisualTestContext) -> Option<String> {
++    screen::connect(cx);
++    let prefix = format!("{}, ", t!("settings.listary_hotkey"));
++    screen::Screen::read(cx)
++        .with_role("Button")
++        .find_map(|n| n.label().strip_prefix(&prefix).map(str::to_owned))
++}
++
++/// What a screen reader calls the field while it shows `value`.
++fn field_name(value: &str) -> String {
++    format!("{}, {value}", t!("settings.listary_hotkey"))
++}
++
++#[gpui::test]
++fn the_listary_hotkey_is_shown_recorded_and_hidden(cx: &mut TestAppContext) {
++    let (_ws, cx) = settings_with(cx, DoubleClickEmpty::Listary, "ctrl-alt-m");
++    assert_eq!(
++        field_label(cx).as_deref(),
++        Some("Ctrl+Alt+M"),
++        "choosing Listary shows its hotkey field"
++    );
++
++    // A screen reader presses the field, as a pointer does.
++    press_as(cx, "Button", &field_name("Ctrl+Alt+M"));
++    let waiting = t!("shortcuts.press").into_owned();
++    assert_eq!(field_label(cx).as_deref(), Some(waiting.as_str()));
++
++    // A key that Listary can't be sent is ignored, and recording goes on.
++    cx.simulate_keystrokes("u");
++    cx.run_until_parked();
++    assert_eq!(settings(cx).listary_hotkey, "ctrl-alt-m");
++    assert_eq!(field_label(cx).as_deref(), Some(waiting.as_str()));
++
++    // Esc gives up without changing the hotkey.
++    cx.simulate_keystrokes("escape");
++    cx.run_until_parked();
++    assert_eq!(settings(cx).listary_hotkey, "ctrl-alt-m");
++    assert_eq!(field_label(cx).as_deref(), Some("Ctrl+Alt+M"));
++
++    // Enter starts again from the keyboard, and the next chord is stored and shown.
++    cx.simulate_keystrokes("enter");
++    cx.run_until_parked();
++    assert_eq!(field_label(cx).as_deref(), Some(waiting.as_str()));
++    cx.simulate_keystrokes("ctrl-alt-n");
++    cx.run_until_parked();
++    assert_eq!(settings(cx).listary_hotkey, "ctrl-alt-n");
++    assert_eq!(field_label(cx).as_deref(), Some("Ctrl+Alt+N"));
++
++    // Neither other double-click action shows the field.
++    for action in [DoubleClickEmpty::Up, DoubleClickEmpty::None] {
++        change(cx, |s| s.double_click_empty = action);
++        assert_eq!(
++            field_label(cx),
++            None,
++            "{action:?} hides the Listary hotkey field"
++        );
++    }
++
++    // Choosing Listary again brings it back with the hotkey already recorded.
++    change(cx, |s| s.double_click_empty = DoubleClickEmpty::Listary);
++    assert_eq!(field_label(cx).as_deref(), Some("Ctrl+Alt+N"));
++}
+diff --git a/crates/app/src/workspace/settings_panel.rs b/crates/app/src/workspace/settings_panel.rs
+index 1c49f190..77a9c90b 100644
+--- a/crates/app/src/workspace/settings_panel.rs
++++ b/crates/app/src/workspace/settings_panel.rs
+@@ -36,7 +36,9 @@ use gpui::{
+ use super::Workspace;
+ use crate::a11y::A11yExt as _;
+ use crate::assets::Icon;
++use crate::commands;
+ use crate::keynav::KeyStop as _;
++use crate::platform::hotkey::Chord;
+ use crate::redraw::Stores;
+ use crate::scrollbar::ScrollbarDrag;
+ use crate::settings::{Accent, NewTabAction, Settings, SettingsStore, StartLocation};
+@@ -216,6 +218,9 @@ pub(crate) struct SettingsPanel {
+     boxes_language: crate::settings::Language,
+     /// Keyboard shortcuts: search and the key being recorded.
+     shortcuts: shortcuts::Page,
++    /// The Listary popup-menu hotkey field, and whether its next key is being recorded.
++    listary_hotkey_focus: FocusHandle,
++    listary_hotkey_recording: Option<Subscription>,
+     backup: Option<backup::BackupNote>,
+     /// Open dropdown.
+     dropdown: Option<rows::Dropdown>,
+@@ -842,6 +847,10 @@ impl SettingsPanel {
+                 this.on_command_input(input, event, |s| &mut s.external_preview_switch, window, cx);
+             },
+         ));
++        let listary_hotkey_focus = stop_handle(cx);
++        subscriptions.push(cx.on_blur(&listary_hotkey_focus, window, |this, _, cx| {
++            this.stop_listary_hotkey(cx);
++        }));
+         // The settings change from anywhere (the swatches, an image's context menu, another
+         // window): the boxes follow and the page redraws.
+         let store = SettingsStore::global(cx);
+@@ -926,6 +935,8 @@ impl SettingsPanel {
+             switch_input,
+             boxes_language: settings.language,
+             shortcuts,
++            listary_hotkey_focus,
++            listary_hotkey_recording: None,
+             backup: None,
+             dropdown: None,
+             list_scroll: UniformListScrollHandle::new(),
+@@ -1020,6 +1031,69 @@ impl SettingsPanel {
+         cx.emit(SettingsEvent::Close);
+     }
+ 
++    /// Starts recording the Listary popup-menu hotkey from the field's next key, taking key presses
++    /// before the window's shortcuts do. Recording ends when the subscription is dropped.
++    fn record_listary_hotkey(&mut self, cx: &mut Context<Self>) {
++        if self.listary_hotkey_recording.is_some() {
++            return;
++        }
++        let this = cx.entity().downgrade();
++        let keys = cx.intercept_keystrokes(move |event, _, cx| {
++            let key = event.keystroke.clone();
++            let used = this.update(cx, |this, cx| this.listary_hotkey_pressed(&key, cx));
++            if used.unwrap_or(true) {
++                cx.stop_propagation();
++            }
++        });
++        self.listary_hotkey_recording = Some(keys);
++        cx.notify();
++    }
++
++    /// Stops recording the Listary hotkey, if it was. The field shows the current hotkey again.
++    fn stop_listary_hotkey(&mut self, cx: &mut Context<Self>) {
++        if self.listary_hotkey_recording.take().is_some() {
++            cx.notify();
++        }
++    }
++
++    /// A key at the Listary hotkey field: Enter or Space starts recording. While recording, the
++    /// window's keys are taken before shortcuts (`record_listary_hotkey`).
++    fn listary_hotkey_key(&mut self, event: &gpui::KeyDownEvent, cx: &mut Context<Self>) {
++        if self.listary_hotkey_recording.is_some() {
++            return;
++        }
++        let key = &event.keystroke;
++        if !key.modifiers.modified() && matches!(key.key.as_str(), "enter" | "space") {
++            self.record_listary_hotkey(cx);
++            cx.stop_propagation();
++        }
++    }
++
++    /// A key taken while recording: Esc gives up and the first key that can be sent becomes the
++    /// hotkey. Other keys are consumed, so they don't trigger what they normally do.
++    fn listary_hotkey_pressed(&mut self, key: &gpui::Keystroke, cx: &mut Context<Self>) -> bool {
++        if self.listary_hotkey_recording.is_none() {
++            return false;
++        }
++        if key.key == "escape" && !key.modifiers.modified() {
++            self.stop_listary_hotkey(cx);
++            return true;
++        }
++        if !commands::assignable(key) {
++            return true;
++        }
++        let Some(chord) = commands::chord_of(key) else {
++            return true;
++        };
++        if Chord::parse(&chord).is_none() {
++            return true;
++        }
++        self.stop_listary_hotkey(cx);
++        rows::set(cx, |s| s.listary_hotkey = chord);
++        cx.notify();
++        true
++    }
++
+     /// Context menu › "Customize menu order": its page, from the top, the keyboard on it (#1431).
+     pub(super) fn open_menu_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+         // From the search's results too: the page is Context menu's.
+@@ -1177,6 +1251,7 @@ impl SettingsPanel {
+         let mut changed = self.search.left(cx);
+         if self.category != ix {
+             self.category = ix;
++            self.listary_hotkey_recording = None;
+             self.dropdown = None;
+             self.menu_editor = None;
+             self.own_commands.leave();
+diff --git a/crates/app/src/workspace/settings_panel/files.rs b/crates/app/src/workspace/settings_panel/files.rs
+index 572100d7..25b4e38c 100644
+--- a/crates/app/src/workspace/settings_panel/files.rs
++++ b/crates/app/src/workspace/settings_panel/files.rs
+@@ -8,15 +8,20 @@
+ 
+ use std::borrow::Cow;
+ 
+-use gpui::{AnyElement, ClickEvent, Context, Entity, Focusable as _, Window, prelude::*};
++use gpui::{
++    AnyElement, ClickEvent, Context, Entity, Focusable as _, KeyDownEvent, Window, prelude::*,
++    div,
++};
+ 
+ use super::rows::{
+     card, choice, command_field, set, sub_row, sub_row_with, switch, text_button, two_controls,
+ };
+ use super::{Page, SettingsPanel};
++use crate::a11y::A11yExt as _;
+ use crate::assets::Icon;
+ use crate::explorer::Choice;
+ use crate::explorer::drop_policy::DragDefault;
++use crate::keynav::KeyStop as _;
+ use crate::settings::{DoubleClickEmpty, NavScope, Settings, SettingsStore};
+ use crate::text_input::{InputEvent, TextInput};
+ use crate::theme;
+@@ -222,6 +227,54 @@ pub(super) fn double_click_empty(p: &Page<'_>, _: &mut Context<SettingsPanel>) -
+     )
+ }
+ 
++/// Listary's popup-menu hotkey, a field like a key recorder: click it (or press Enter or Space on
++/// it) and the next key that can be sent becomes the hotkey. While waiting, any other key is
++/// consumed; Esc gives up. Shown only while empty-space double-click opens Listary's menu.
++pub(super) fn listary_hotkey(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
++    let recording = p.panel.listary_hotkey_recording.is_some();
++    let shown = if recording {
++        t!("shortcuts.press").into_owned()
++    } else {
++        crate::commands::display(&p.s.listary_hotkey, cx)
++    };
++    let focused = p.panel.listary_hotkey_focus.is_focused(p.window);
++    let control = crate::components::field_frame(focused || recording)
++        .id("listary-hotkey")
++        .debug_selector(|| "listary-hotkey".into())
++        .w(theme::width_for_text(240.))
++        .max_w_full()
++        .text_size(theme::fs_12())
++        .cursor_pointer()
++        .hover(|s| s.border_color(theme::line_strong()))
++        .when(recording, |d| {
++            d.bg(theme::signal_wash()).border_color(theme::signal_line())
++        })
++        .a11y_row_button(gpui::SharedString::from(shown.clone()))
++        .key_stop()
++        .track_focus(&p.panel.listary_hotkey_focus)
++        .on_mouse_down_out(cx.listener(
++            |this, _: &gpui::MouseDownEvent, _, cx| this.stop_listary_hotkey(cx),
++        ))
++        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
++            window.focus(&this.listary_hotkey_focus, cx);
++            this.record_listary_hotkey(cx);
++        }))
++        .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
++            this.listary_hotkey_key(event, cx);
++        }))
++        .child(
++            div()
++                .text_color(if recording {
++                    theme::text_muted()
++                } else {
++                    theme::text()
++                })
++                .child(shown),
++        )
++        .into_any_element();
++    sub_row(t!("settings.listary_hotkey"), control)
++}
++
+ /// What back and forward move through.
+ pub(super) fn nav_scope_options() -> [(NavScope, Cow<'static, str>); 2] {
+     [
+diff --git a/crates/app/src/workspace/settings_panel/registry.rs b/crates/app/src/workspace/settings_panel/registry.rs
+index 209476be..8bc932f5 100644
+--- a/crates/app/src/workspace/settings_panel/registry.rs
++++ b/crates/app/src/workspace/settings_panel/registry.rs
+@@ -21,7 +21,9 @@ use super::{
+     own_commands, reset, search, search_page, shortcuts, sorting, startup, tabs_sidebar,
+ };
+ use crate::assets::Icon;
+-use crate::settings::{HomePart, Language, NewTabAction, Settings, StartLocation};
++use crate::settings::{
++    DoubleClickEmpty, HomePart, Language, NewTabAction, Settings, StartLocation,
++};
+ use crate::theme;
+ 
+ use GroupId as G;
+@@ -911,6 +913,16 @@ pub(super) static ROWS: &[Row] = &[
+         &files::double_click_empty_options(),
+         &s.double_click_empty
+     ))),
++    Row::new(
++        (P::Browsing, G::Clicking, 55),
++        "listary-hotkey",
++        "settings.listary_hotkey",
++        files::listary_hotkey,
++    )
++    .sub()
++    .when(|p| p.s.double_click_empty == DoubleClickEmpty::Listary)
++    .words(&["listary", "hotkey", "shortcut", "key"])
++    .holds(private!(listary_hotkey, |s| s.listary_hotkey.clone().into())),
+     Row::new(
+         (P::Browsing, G::Clicking, 60),
+         "nav-scope",

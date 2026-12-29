@@ -23,6 +23,13 @@ filter = 'package(arke-core) & test(overflowing_watch_asks_for_a_rescan_and_keep
 test-group = 'heavy'
 slow-timeout = { period = "30s", terminate-after = 4 }
 
+# These drive the Windows shell's real file operations and recycle bin. Even alone the slowest
+# takes about 26 s, and in the full suite they compete with everything else for the disk and
+# antivirus; give them room instead of mistaking normal slowness for a stuck test.
+[[profile.default.overrides]]
+filter = 'package(arke-platform) & test(/^windows::fileops::tests::/)'
+slow-timeout = { period = "30s", terminate-after = 3 }
+
 # Opens every Settings page and searches each of its words: ~12 s alone, near 30 s under the full
 # suite, where it isn't stuck but waiting for a CPU.
 [[profile.default.overrides]]

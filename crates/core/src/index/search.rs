@@ -18,6 +18,7 @@ use super::{
     Delta, FLAG_DIR, FLAG_HIDDEN, Index, IndexHit, NO_PARENT, is_cloud_file, to_system_time,
 };
 use crate::index_query::{BestBy, NameMatch, Query, exact_text, fuzzy_text};
+use crate::path_match::{self, DirMatcher};
 
 /// Items taken per chunk when querying.
 const CHUNK: usize = 16 * 1024;
@@ -114,9 +115,9 @@ impl Index {
         .hits
     }
 
-    /// Query: apply filters, fuzzy-match names, return the top `limit` by score. With `\` in the
-    /// name, the last segment matches the name and the rest the containing folder. Filters only,
-    /// no name: newest first.
+    /// Query: apply filters, fuzzy-match names, return the top `limit` by score. With `/` or `\`
+    /// in the name, the last segment matches the item's name and the earlier ones match folders
+    /// above it in order. Filters only, no name: newest first.
     pub fn search(&self, s: &Search) -> SearchResult {
         self.search_with(s, None)
     }
@@ -136,25 +137,23 @@ impl Index {
         if query.is_empty() || self.nodes.is_empty() {
             return empty;
         }
-        let (dir_part, name_part) = split_query(query.text.trim());
+        let path = path_match::split(&query.text);
+        let (dirs, name_part) = (&path.dirs, path.name);
+        let has_dir = !dirs.is_empty();
         if name_part.is_empty() && (!query.has_filters() || query.names == NameMatch::Similar) {
             return empty;
         }
         let pattern = (!name_part.is_empty()).then(|| name_pattern(name_part, query.names));
-        let exact = ExactMatch::of(dir_part, name_part, query.names);
+        let exact = ExactMatch::of(dirs, name_part, query.names);
         // With a folder condition, keep more candidates and filter by path afterwards.
-        let keep = if dir_part.is_some() {
-            s.limit * 20
-        } else {
-            s.limit
-        };
+        let keep = if has_dir { s.limit * 20 } else { s.limit };
         let total = s.within.map_or(self.nodes.len(), <[u32]>::len);
         let threads = s.threads.max(1).min(total.div_ceil(CHUNK).max(1));
         let matching = Matching {
             pattern: pattern.as_ref(),
             // Exact names are left out while scanning, so they don't take the places of similar
             // ones; with a folder part that waits for the folder's path (`finish`).
-            exclude: exact.as_ref().filter(|e| e.dir.is_none()).map(|e| &e.name),
+            exclude: exact.as_ref().filter(|e| !e.has_dir()).map(|e| &e.name),
             needle: (!name_part.is_empty()).then(|| Needle::new(name_part)),
             keep,
             names: None,
@@ -202,18 +201,19 @@ impl Index {
             m.sort_unstable();
         }
         candidates.sort_unstable_by(|a, b| b.cmp(a));
+        let dir = has_dir.then(|| DirMatcher::new(dirs, query.names));
         let hits = self.finish(
             candidates,
             pattern.as_ref(),
-            dir_part.map(|d| (d, query.names)),
-            exact.as_ref().filter(|e| e.dir.is_some()),
+            dir.as_ref(),
+            exact.as_ref().filter(|e| e.has_dir()),
             s.limit,
             delta.filter(|d| d.has_moves()),
         );
         SearchResult {
             hits,
             matched,
-            count: dir_part.is_none().then_some(count),
+            count: (!has_dir).then_some(count),
             cancelled: false,
         }
     }
@@ -496,18 +496,17 @@ impl Index {
     }
 
     /// Builds paths for the selected candidates, applies the folder condition (`dir`: the folder
-    /// part and how it matches), leaves out `exact` matches, computes highlights. `moved`: the
+    /// parts and how they match), leaves out `exact` matches, computes highlights. `moved`: the
     /// delta when folders moved since the build, whose paths count.
     fn finish(
         &self,
         candidates: Vec<Rank>,
         pattern: Option<&Pattern>,
-        dir: Option<(&str, NameMatch)>,
+        dir: Option<&DirMatcher>,
         exact: Option<&ExactMatch>,
         limit: usize,
         moved: Option<&Delta>,
     ) -> Vec<IndexHit> {
-        let dir_pattern = dir.map(|(d, names)| dir_pattern(d, names));
         let mut matcher = Matcher::new(nucleo::Config::DEFAULT.match_paths());
         let mut buf = Vec::new();
         let mut indices = Vec::new();
@@ -521,16 +520,12 @@ impl Index {
                 break;
             }
             let node = &self.nodes[id as usize];
-            if let Some(dp) = &dir_pattern {
+            if let Some(dp) = dir {
                 let parent = node.parent();
                 let ok = *dir_ok.entry(parent).or_insert_with(|| {
                     parent != NO_PARENT && {
-                        let dir = self
-                            .parent_path_now(parent, moved)
-                            .to_string_lossy()
-                            .into_owned();
-                        dp.score(Utf32Str::new(&dir, &mut buf), &mut matcher)
-                            .is_some()
+                        let dir = self.parent_path_now(parent, moved);
+                        dp.matches_path(&dir.to_string_lossy(), &mut matcher, &mut buf)
                     }
                 });
                 if !ok {
@@ -542,11 +537,8 @@ impl Index {
                 let is_exact = exact.name_matches(self.name(node), &mut matcher, &mut buf)
                     && *dir_exact.entry(parent).or_insert_with(|| {
                         parent != NO_PARENT && {
-                            let dir = self
-                                .parent_path_now(parent, moved)
-                                .to_string_lossy()
-                                .into_owned();
-                            exact.dir_matches(&dir, &mut matcher, &mut buf)
+                            let dir = self.parent_path_now(parent, moved);
+                            exact.dir_matches(&dir.to_string_lossy(), &mut matcher, &mut buf)
                         }
                     });
                 if is_exact {
@@ -839,35 +831,24 @@ pub(super) fn name_pattern(name_part: &str, names: NameMatch) -> Pattern {
     Pattern::parse(&text, CaseMatching::Ignore, Normalization::Smart)
 }
 
-/// Pattern for the folder part of a query (`docs` in `docs\report`), matched against the full
-/// path of the containing folder: as typed for [`NameMatch::Exact`], fuzzy otherwise.
-pub(super) fn dir_pattern(dir_part: &str, names: NameMatch) -> Pattern {
-    match names {
-        NameMatch::Exact => Pattern::parse(
-            &exact_text(dir_part),
-            CaseMatching::Ignore,
-            Normalization::Smart,
-        ),
-        NameMatch::Any | NameMatch::Similar => {
-            Pattern::parse(dir_part, CaseMatching::Ignore, Normalization::Smart)
-        }
-    }
-}
-
 /// What [`NameMatch::Similar`] leaves out: the paths an exact search finds (name and folder part
 /// both as typed), which are listed above the similar ones.
 pub(super) struct ExactMatch {
     name: Pattern,
-    dir: Option<Pattern>,
+    dir: DirMatcher,
 }
 
 impl ExactMatch {
     /// `None` unless the query asks for similar matches of a name.
-    pub(super) fn of(dir_part: Option<&str>, name_part: &str, names: NameMatch) -> Option<Self> {
+    pub(super) fn of(dirs: &[&str], name_part: &str, names: NameMatch) -> Option<Self> {
         (names == NameMatch::Similar && !name_part.is_empty()).then(|| Self {
             name: name_pattern(name_part, NameMatch::Exact),
-            dir: dir_part.map(|d| dir_pattern(d, NameMatch::Exact)),
+            dir: DirMatcher::new(dirs, NameMatch::Exact),
         })
+    }
+
+    fn has_dir(&self) -> bool {
+        !self.dir.is_empty()
     }
 
     /// Whether the name has every term as typed, itself or in its pinyin.
@@ -877,9 +858,7 @@ impl ExactMatch {
 
     /// Whether the containing folder's path has the folder part as typed (always, without one).
     fn dir_matches(&self, dir: &str, matcher: &mut Matcher, buf: &mut Vec<char>) -> bool {
-        self.dir
-            .as_ref()
-            .is_none_or(|d| d.score(Utf32Str::new(dir, buf), matcher).is_some())
+        self.dir.is_empty() || self.dir.matches_path(dir, matcher, buf)
     }
 
     /// Whether `name` in the folder `dir` (built only when the query has a folder part) is an
@@ -892,26 +871,28 @@ impl ExactMatch {
         buf: &mut Vec<char>,
     ) -> bool {
         self.name_matches(name, matcher, buf)
-            && (self.dir.is_none() || self.dir_matches(&dir(), matcher, buf))
+            && (!self.has_dir() || self.dir_matches(&dir(), matcher, buf))
     }
 }
 
-/// `docs\report` -> (Some("docs"), "report"); without a separator the whole string is the name.
+/// `docs\report` -> (Some("docs"), "report"); `docs/a/report` -> (Some("docs/a"), "report");
+/// without a separator the whole string is the name.
 pub(crate) fn split_query(query: &str) -> (Option<&str>, &str) {
-    match query.rfind(['\\', '/']) {
-        Some(at) => {
-            let dir = query[..at].trim();
-            ((!dir.is_empty()).then_some(dir), query[at + 1..].trim())
-        }
-        None => (None, query),
+    let path = path_match::split(query);
+    if path.dirs.is_empty() {
+        return (None, path.name);
     }
+    let text = query.trim();
+    let at = text.rfind(path.name).unwrap_or(text.len());
+    let dir = text[..at].trim();
+    ((!dir.is_empty()).then_some(dir), path.name)
 }
 
 /// Matches paths against the name part (and folder part, `docs\report`) of a query the way the
 /// index does. Built once per query and reused: a matcher is too costly to create per path.
 pub(crate) struct PathMatcher {
     name: Pattern,
-    dir: Option<Pattern>,
+    dir: Option<DirMatcher>,
     /// Left out ([`NameMatch::Similar`]).
     exact: Option<ExactMatch>,
     matcher: Matcher,
@@ -922,14 +903,14 @@ pub(crate) struct PathMatcher {
 impl PathMatcher {
     /// `None` when the query has no name part.
     pub(crate) fn new(query: &Query) -> Option<Self> {
-        let (dir_part, name_part) = split_query(query.text.trim());
-        if name_part.is_empty() {
+        let path = path_match::split(&query.text);
+        if path.name.is_empty() {
             return None;
         }
         Some(Self {
-            name: name_pattern(name_part, query.names),
-            dir: dir_part.map(|d| dir_pattern(d, query.names)),
-            exact: ExactMatch::of(dir_part, name_part, query.names),
+            name: name_pattern(path.name, query.names),
+            dir: (!path.dirs.is_empty()).then(|| DirMatcher::new(&path.dirs, query.names)),
+            exact: ExactMatch::of(&path.dirs, path.name, query.names),
             matcher: Matcher::new(nucleo::Config::DEFAULT.match_paths()),
             buf: Vec::new(),
             indices: Vec::new(),
@@ -948,8 +929,10 @@ impl PathMatcher {
             &mut self.indices,
         )?;
         if let Some(dir) = &self.dir {
-            let parent = path.parent()?.to_string_lossy();
-            dir.score(Utf32Str::new(&parent, &mut self.buf), &mut self.matcher)?;
+            let parent = path.parent()?;
+            if !dir.matches_path(&parent.to_string_lossy(), &mut self.matcher, &mut self.buf) {
+                return None;
+            }
         }
         if let Some(exact) = &self.exact
             && exact.matches(

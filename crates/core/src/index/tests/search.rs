@@ -618,6 +618,155 @@ fn exact_and_similar_searches_split_the_fuzzy_matches() {
     assert_eq!(added(NameMatch::Similar), [r"C:\new\vxalidrive.zip"]);
 }
 
+/// A path query matches one folder ancestor per part before the last, allows folders between
+/// them, and matches the last part against both folders and files. Once the folder prefix
+/// matches, the last part is looked for throughout its subtree; unrelated files in that subtree
+/// do not come along unless their own name matches.
+#[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn path_queries_match_folder_chains_and_the_whole_subtree() {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\", vec![dir("客户"), dir("其他"), dir("a")]);
+    fs.insert_dir(
+        r"C:\客户",
+        vec![dir("奥盟"), dir("中间"), dir("奥室盟"), file("知识.txt")],
+    );
+    fs.insert_dir(
+        r"C:\客户\奥盟",
+        vec![dir("知识"), dir("资料"), file("知识.txt"), file("合同.txt")],
+    );
+    fs.insert_dir(
+        r"C:\客户\奥盟\知识",
+        vec![
+            dir("子目录"),
+            file("知识报告.docx"),
+            file("报告.txt"),
+            file("其他.txt"),
+            file("知了识.txt"),
+        ],
+    );
+    fs.insert_dir(
+        r"C:\客户\奥盟\知识\子目录",
+        vec![file("知识卡片.md"), file("其他.md")],
+    );
+    fs.insert_dir(
+        r"C:\客户\奥盟\资料",
+        vec![file("知识库.txt"), file("此外.txt")],
+    );
+    fs.insert_dir(r"C:\客户\中间", vec![dir("奥盟"), file("知识.txt")]);
+    fs.insert_dir(r"C:\客户\中间\奥盟", vec![dir("知识")]);
+    fs.insert_dir(
+        r"C:\客户\中间\奥盟\知识",
+        vec![file("知识笔记.txt"), file("报告.txt")],
+    );
+    fs.insert_dir(r"C:\客户\奥室盟", vec![dir("知识")]);
+    fs.insert_dir(
+        r"C:\客户\奥室盟\知识",
+        vec![file("知识资料.txt"), file("其他.txt")],
+    );
+    fs.insert_dir(r"C:\其他", vec![file("知识.txt")]);
+    fs.insert_dir(r"C:\a", vec![dir("b")]);
+    fs.insert_dir(r"C:\a\b", vec![dir("c")]);
+    fs.insert_dir(r"C:\a\b\c", vec![file("report.txt")]);
+    let index = Index::build(
+        fs.as_ref(),
+        &[PathBuf::from(r"C:\")],
+        2,
+        &AtomicBool::new(false),
+        &BuildProgress::default(),
+        &|| {},
+        false,
+    );
+    let with = |text: &str, names: NameMatch| {
+        let mut found = paths(&index.find(&Query { names, ..q(text) }, 50, false, 2));
+        found.sort();
+        found
+    };
+
+    let mut exact = [
+        r"C:\客户\奥盟\知识",
+        r"C:\客户\奥盟\知识.txt",
+        r"C:\客户\奥盟\知识\子目录\知识卡片.md",
+        r"C:\客户\奥盟\知识\知识报告.docx",
+        r"C:\客户\奥盟\资料\知识库.txt",
+        r"C:\客户\中间\奥盟\知识",
+        r"C:\客户\中间\奥盟\知识\知识笔记.txt",
+    ];
+    exact.sort_unstable();
+    assert_eq!(with("客户/奥盟/知识", NameMatch::Exact), exact);
+    // The two separators are equivalent, and repeated or trailing ones are ignored.
+    assert_eq!(with(r"客户\奥盟\知识", NameMatch::Exact), exact);
+    assert_eq!(with(r"客户//奥盟/知识/", NameMatch::Exact), exact);
+    // The folder parts also match by pinyin, as the item part does.
+    assert_eq!(with("kehu/aomeng/zhishi", NameMatch::Exact), exact);
+
+    // Exact matching leaves out the fuzzy spellings; similar matching returns those fuzzy-only
+    // hits, including through a fuzzy ancestor folder. The folder prefix is still an ordered
+    // chain: `客户\中间\奥盟` is below `客户` and then `奥盟`.
+    let mut similar = [
+        r"C:\客户\奥盟\知识\知了识.txt",
+        r"C:\客户\奥室盟\知识",
+        r"C:\客户\奥室盟\知识\知识资料.txt",
+    ];
+    similar.sort_unstable();
+    assert_eq!(with("客户/奥盟/知识", NameMatch::Similar), similar);
+    // ASCII paths take the same multi-level route through either separator.
+    assert_eq!(with("a/b/c", NameMatch::Exact), [r"C:\a\b\c"]);
+    assert_eq!(with(r"a\b\c", NameMatch::Exact), [r"C:\a\b\c"]);
+    assert_eq!(
+        with("a/b/c/report", NameMatch::Exact),
+        [r"C:\a\b\c\report.txt"]
+    );
+}
+
+/// The per-item matcher used for visited items and index change tests has the same folder-chain
+/// and exact/similar semantics as the index itself.
+#[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn path_matcher_requires_ordered_folders_and_matches_the_item_name() {
+    let query = |text: &str, names: NameMatch| Query { names, ..q(text) };
+    let mut exact = PathMatcher::new(&query("客户/奥盟/知识", NameMatch::Exact)).unwrap();
+    assert!(
+        exact
+            .matches(std::path::Path::new(
+                r"C:\客户\中间\奥盟\知识\知识报告.docx"
+            ))
+            .is_some()
+    );
+    assert!(
+        exact
+            .matches(std::path::Path::new(r"C:\客户\奥盟\知识.txt"))
+            .is_some()
+    );
+    assert!(
+        exact
+            .matches(std::path::Path::new(r"C:\客户\奥盟\知识\报告.txt"))
+            .is_none()
+    );
+    assert!(
+        exact
+            .matches(std::path::Path::new(r"C:\客户\中间\知识.txt"))
+            .is_none()
+    );
+
+    let mut similar = PathMatcher::new(&query("客户/奥盟/知识", NameMatch::Similar)).unwrap();
+    assert!(
+        similar
+            .matches(std::path::Path::new(r"C:\客户\奥盟\知识\知识报告.docx"))
+            .is_none()
+    );
+    assert!(
+        similar
+            .matches(std::path::Path::new(r"C:\客户\奥盟\知识\知了识.txt"))
+            .is_some()
+    );
+    assert!(
+        similar
+            .matches(std::path::Path::new(r"C:\客户\奥室盟\知识\知识资料.txt"))
+            .is_some()
+    );
+}
+
 /// How many match in all, however few are asked for (#953); not told with a folder's name in the
 /// query, which only the best candidates are held to.
 #[test]

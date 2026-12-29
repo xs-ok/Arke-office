@@ -18,7 +18,11 @@
 //!   added, each with its first matching line.
 //! - The name text matches as [`Query::names`] says (#396): exact searches use substring terms;
 //!   [`NameMatch::Similar`] matches fuzzily and lists the exact matches first, the others after
-//!   them ([`SearchResults::similar`]). Switching between them only reparses, no rewalk.
+//!   them ([`SearchResults::similar`]). For a name-only query, switching between them only
+//!   reparses, no rewalk. In a path query (`客户/奥盟/知识`), the parts before the last match
+//!   folder ancestors in order while walking, and only the last part goes to nucleo; the last
+//!   part matches items' own names throughout the last matched folder's subtree. Because the
+//!   folder parts also depend on the mode, switching it rewalks a path query.
 //! - Chinese names also match by their pinyin (#217): a name with Han characters goes to nucleo
 //!   once more per spelling (`push_hit`), and a hit matched several ways is listed once.
 //! - Where an index covers the root and is current ([`TreeSource`]), it stands in for the walk
@@ -46,7 +50,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use nucleo::pattern::{CaseMatching, Normalization};
-use nucleo::{Config, Injector, Nucleo, Utf32String};
+use nucleo::{Config, Injector, Matcher, Nucleo, Utf32String};
 
 use crate::content::{ContentReader, Outcome};
 use crate::entry::{Entry, EntryKind};
@@ -54,6 +58,7 @@ use crate::filter::entry_accepted;
 use crate::fs::Fs;
 use crate::index::{IndexedTree, ItemSink, TreeItem};
 use crate::index_query::{Clock, NameMatch, Query, exact_text, fuzzy_text};
+use crate::path_match::{self, DirMatcher};
 use crate::service::Gen;
 use found::{Found, Kept};
 
@@ -470,7 +475,13 @@ impl Coordinator {
                 let stale = a.walk.changed.load(Ordering::Relaxed)
                     && a.query.is_empty()
                     && !query.is_empty();
-                if stale || !a.query.same_filters(&query) {
+                let old_path = path_match::split(&a.query.text);
+                let new_path = path_match::split(&query.text);
+                // A path prefix decides what the walk hands to nucleo, so changing it (or how its
+                // folder names match) needs a new walk. The last part is still matched without one.
+                let prefix_changed = old_path.dirs != new_path.dirs
+                    || (!new_path.dirs.is_empty() && a.query.names != query.names);
+                if stale || !a.query.same_filters(&query) || prefix_changed {
                     // Filters decide what the walk adds: walk again.
                     let (root, show_hidden) = (a.root.clone(), a.show_hidden);
                     self.restart(generation, root, show_hidden, query, root_items);
@@ -479,11 +490,10 @@ impl Coordinator {
                 if let Some(nucleo) = self.nucleo.as_mut() {
                     // Only appended to the previous text: nucleo can refine the last results.
                     {
-                        let (old, new) = (pattern_text(&a.query), pattern_text(&query));
+                        let (old, new) = (search_text(&a.query), search_text(&query));
                         let append = !old.is_empty()
                             && a.query.names == query.names
-                            && new.starts_with(&*old)
-                            && is_path_query(&new) == is_path_query(&old);
+                            && new.starts_with(&*old);
                         reparse(nucleo, &new, append);
                     }
                     a.query = query;
@@ -524,7 +534,9 @@ impl Coordinator {
             Nucleo::new(Config::DEFAULT.match_paths(), notify, None, COLUMNS)
         });
         nucleo.restart(true);
-        reparse(nucleo, &pattern_text(&query), false);
+        reparse(nucleo, &search_text(&query), false);
+        let path = path_match::split(&query.text);
+        let path_dirs = (!path.dirs.is_empty()).then(|| DirMatcher::new(&path.dirs, query.names));
         let found = Arc::new(Found::new(Arc::clone(&self.footprint)));
         let walk = spawn_walk(
             Arc::clone(&self.fs),
@@ -532,6 +544,7 @@ impl Coordinator {
                 root: root.clone(),
                 show_hidden,
                 query: query.clone(),
+                path_dirs,
                 index: self.index.clone(),
                 root_items: parking_lot::Mutex::new(root_items),
             },
@@ -574,17 +587,10 @@ impl Coordinator {
     }
 }
 
-/// Match columns: 0 = file name, 1 = relative path.
+/// Match columns: 0 = item name, 1 = relative path (kept for the item's footprint).
 const COL_NAME: usize = 0;
 const COL_PATH: usize = 1;
 const COLUMNS: u32 = 2;
-
-/// A query with a path separator (e.g. `src\main`) matches the relative path, otherwise only the
-/// file name. Name-only matching keeps out deep files whose path happens to contain the letters in
-/// order.
-fn is_path_query(query: &str) -> bool {
-    query.contains(['\\', '/'])
-}
 
 /// What nucleo matches for the query's name text, as [`Query::names`] says.
 fn pattern_text(query: &Query) -> Cow<'_, str> {
@@ -595,26 +601,44 @@ fn pattern_text(query: &Query) -> Cow<'_, str> {
     }
 }
 
-/// `hits` (in score order) with the exact matches of `text` first, then the others, and how many
-/// the others are.
-fn exact_first(hits: Vec<Arc<SearchHit>>, text: &str) -> (Vec<Arc<SearchHit>>, usize) {
-    let path = is_path_query(text);
+/// What nucleo matches for a query: the whole name text, or for a path query only its last part.
+/// The directory parts filter the walk instead ([`WalkSpec::path_dirs`]).
+fn search_text(query: &Query) -> Cow<'_, str> {
+    let path = path_match::split(&query.text);
+    if path.had_separator {
+        return if path.name.is_empty() {
+            Cow::Borrowed("")
+        } else {
+            Cow::Owned(path_match::part_text(path.name, query.names))
+        };
+    }
+    pattern_text(query)
+}
+
+/// `hits` (in score order) with the exact matches of `query` first, then the others, and how many
+/// the others are. A path query is exact only when its last part and every folder part are.
+fn exact_first(hits: Vec<Arc<SearchHit>>, query: &Query) -> (Vec<Arc<SearchHit>>, usize) {
+    let path = path_match::split(&query.text);
+    let path_query = path.had_separator;
+    let name_text = if path_query {
+        path.name
+    } else {
+        query.text.trim()
+    };
     let pattern = nucleo::pattern::Pattern::parse(
-        &exact_text(text),
+        &exact_text(name_text),
         CaseMatching::Ignore,
         Normalization::Smart,
     );
+    let dirs = path_query.then(|| DirMatcher::new(&path.dirs, NameMatch::Exact));
     let mut matcher = nucleo::Matcher::new(Config::DEFAULT.match_paths());
     let mut buf = Vec::new();
     let (mut exact, similar): (Vec<_>, Vec<_>) = hits.into_iter().partition(|hit| {
-        if path {
-            pattern
-                .score(nucleo::Utf32Str::new(&hit.rel, &mut buf), &mut matcher)
-                .is_some()
-        } else {
-            // A name with every term in its pinyin is an exact match too (#217).
-            crate::pinyin::name_score(&pattern, &hit.entry.name, &mut matcher, &mut buf).is_some()
-        }
+        // A name with every term in its pinyin is an exact match too (#217).
+        crate::pinyin::name_score(&pattern, &hit.entry.name, &mut matcher, &mut buf).is_some()
+            && dirs
+                .as_ref()
+                .is_none_or(|dirs| dirs.matches_path(parent_of(&hit.rel), &mut matcher, &mut buf))
     });
     let count = similar.len();
     exact.extend(similar);
@@ -622,21 +646,16 @@ fn exact_first(hits: Vec<Arc<SearchHit>>, text: &str) -> (Vec<Arc<SearchHit>>, u
 }
 
 fn reparse(nucleo: &mut Nucleo<Kept>, query: &str, append: bool) {
-    let (active, inactive) = if is_path_query(query) {
-        (COL_PATH, COL_NAME)
-    } else {
-        (COL_NAME, COL_PATH)
-    };
     let pattern = &mut nucleo.pattern;
     pattern.reparse(
-        active,
+        COL_NAME,
         query,
         CaseMatching::Ignore,
         Normalization::Smart,
         append,
     );
     pattern.reparse(
-        inactive,
+        COL_PATH,
         "",
         CaseMatching::Ignore,
         Normalization::Smart,
@@ -653,9 +672,12 @@ fn snapshot(
     searching: bool,
 ) -> SearchResults {
     let snap = nucleo.snapshot();
+    let path = path_match::split(&a.query.text);
+    // A path query whose last part is empty (only separators) has no name to show.
+    let no_name = path.had_separator && path.name.is_empty();
     // Blank query: nucleo would match everything; show nothing instead. Filters alone list what
     // passed them.
-    let (hits, matched) = if a.query.is_empty() {
+    let (hits, matched) = if a.query.is_empty() || no_name {
         made.clear();
         (Vec::new(), 0)
     } else {
@@ -692,9 +714,10 @@ fn snapshot(
         }
         (hits, matched)
     };
-    let similar_wanted = a.query.names == NameMatch::Similar && !a.query.text.trim().is_empty();
+    let similar_wanted =
+        a.query.names == NameMatch::Similar && !a.query.text.trim().is_empty() && !no_name;
     let (hits, similar) = if similar_wanted {
-        exact_first(hits, &a.query.text)
+        exact_first(hits, &a.query)
     } else {
         (hits, 0)
     };
@@ -721,11 +744,41 @@ struct WalkSpec {
     root: PathBuf,
     show_hidden: bool,
     query: Query,
+    /// Folder parts before the last part of a path query. An item is handed to nucleo only when
+    /// these match directories above it in order; the last part matches its own name.
+    path_dirs: Option<DirMatcher>,
     /// Takes the place of the walk where it covers the root.
     index: Option<TreeSource>,
     /// The root's own items as its pane lists them, taken (and so let go) by [`gather`] as soon
     /// as it has handed them over: the pane's list stays free to change in place meanwhile.
     root_items: parking_lot::Mutex<Option<RootListing>>,
+}
+
+/// Reusable matcher for a walk's directory parts.
+struct PathCheck<'a> {
+    dirs: Option<&'a DirMatcher>,
+    matcher: Matcher,
+    buf: Vec<char>,
+}
+
+impl<'a> PathCheck<'a> {
+    fn new(dirs: Option<&'a DirMatcher>) -> Self {
+        Self {
+            dirs,
+            matcher: Matcher::new(Config::DEFAULT.match_paths()),
+            buf: Vec::new(),
+        }
+    }
+
+    fn allows(&mut self, parent: &str) -> bool {
+        self.dirs
+            .is_none_or(|dirs| dirs.matches_path(parent, &mut self.matcher, &mut self.buf))
+    }
+}
+
+/// The folder part of a relative path, or `""` for an item directly below the root.
+fn parent_of(rel: &str) -> &str {
+    rel.rfind(['\\', '/']).map_or("", |at| &rel[..at])
 }
 
 /// Where a walk puts what it finds: kept in `found`, handed to nucleo by its handle.
@@ -947,15 +1000,17 @@ fn walk_tree(
         );
         return;
     };
-    // Name text with a content search: only open files whose name matches too.
-    let name_pattern = (!spec.query.text.trim().is_empty() && !is_path_query(&spec.query.text))
-        .then(|| {
-            nucleo::pattern::Pattern::parse(
-                &spec.query.text,
-                CaseMatching::Ignore,
-                Normalization::Smart,
-            )
-        });
+    // Name text with a content search: only open files whose name matches too. A path query's
+    // directory parts were already applied by the walk; its last part is what must match here.
+    let path = path_match::split(&spec.query.text);
+    let content_name = if path.had_separator {
+        path.name
+    } else {
+        spec.query.text.trim()
+    };
+    let name_pattern = (!content_name.is_empty()).then(|| {
+        nucleo::pattern::Pattern::parse(content_name, CaseMatching::Ignore, Normalization::Smart)
+    });
     let mut name_matcher = nucleo::Matcher::default();
     let mut buf = Vec::new();
     std::thread::scope(|scope| {
@@ -1080,6 +1135,8 @@ fn hand_root_items(
     found: &mut Take<'_>,
 ) -> Option<Vec<PathBuf>> {
     let filtered = spec.query.has_filters() || spec.query.content.is_some();
+    let mut paths = PathCheck::new(spec.path_dirs.as_ref());
+    let path_ok = paths.allows("");
     let skip_snapshots = skips_snapshots(spec);
     let mut dirs = Vec::new();
     for entry in items {
@@ -1096,7 +1153,8 @@ fn hand_root_items(
             dirs.push(PathBuf::from(&*entry.name));
         }
         progress.scanned.fetch_add(1, Ordering::Relaxed);
-        if (!filtered || entry_accepted(&spec.query, entry))
+        if path_ok
+            && (!filtered || entry_accepted(&spec.query, entry))
             && found(Came::Listed { prefix: "", entry }).is_break()
         {
             progress.truncated.store(true, Ordering::Relaxed);
@@ -1133,6 +1191,8 @@ fn from_index(
     found: &mut Take<'_>,
 ) -> FromIndex {
     let filtered = spec.query.has_filters() || spec.query.content.is_some();
+    let mut paths = PathCheck::new(spec.path_dirs.as_ref());
+    let mut checked_parent: Option<(String, bool)> = None;
     let mut handed = false;
     let mut stopped = false;
     let tree = source(&spec.root, spec.show_hidden, cancel, &mut |item| {
@@ -1145,8 +1205,18 @@ fn from_index(
             return ControlFlow::Continue(());
         }
         progress.scanned.fetch_add(1, Ordering::Relaxed);
+        let parent = parent_of(item.rel);
+        let path_ok = match &checked_parent {
+            Some((at, ok)) if at == parent => *ok,
+            _ => {
+                let ok = paths.allows(parent);
+                checked_parent = Some((parent.to_owned(), ok));
+                ok
+            }
+        };
         // Only a filter needs the item's entry made.
-        if (!filtered || entry_accepted(&spec.query, &item.entry()))
+        if path_ok
+            && (!filtered || entry_accepted(&spec.query, &item.entry()))
             && found(Came::Indexed(item)).is_break()
         {
             progress.truncated.store(true, Ordering::Relaxed);
@@ -1180,6 +1250,7 @@ fn walk_items(
     found: &mut Take<'_>,
 ) {
     let filtered = spec.query.has_filters() || spec.query.content.is_some();
+    let mut paths = PathCheck::new(spec.path_dirs.as_ref());
     // A NAS's snapshots and recycle bin aren't entered, unless the search is inside one.
     let skip_snapshots = skips_snapshots(spec);
     // Set when this walk ends (nothing more can be kept, cancelled): queued folders aren't listed.
@@ -1212,6 +1283,7 @@ fn walk_items(
             prefix.push(std::path::MAIN_SEPARATOR);
             prefix
         };
+        let path_ok = paths.allows(&prefix);
         for item in listed {
             if cancel.load(Ordering::Relaxed) {
                 break 'walk;
@@ -1232,7 +1304,8 @@ fn walk_items(
                 let _ = work_tx.send(rel_dir.join(&*entry.name));
             }
             progress.scanned.fetch_add(1, Ordering::Relaxed);
-            if (!filtered || entry_accepted(&spec.query, &entry))
+            if path_ok
+                && (!filtered || entry_accepted(&spec.query, &entry))
                 && found(Came::Listed {
                     prefix: &prefix,
                     entry: &entry,
@@ -1594,6 +1667,120 @@ mod tests {
             (rels(&r), r.similar),
             (vec![r"tools\validrive.exe".to_owned()], 1)
         );
+    }
+
+    /// Path queries in the subfolders search: the parts before the last match folders above an
+    /// item in order (skipping folders is allowed), while the last part matches only the item's own
+    /// name. A folder hit does not bring its unrelated files along, but the whole subtree below the
+    /// folder prefix is searched for items whose own name matches the last part.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn path_queries_match_folder_chains_and_the_whole_subtree() {
+        let fs = FakeFs::new();
+        fs.insert_dir(r"C:\p", vec![dir("客户"), dir("其他")]);
+        fs.insert_dir(
+            r"C:\p\客户",
+            vec![dir("奥盟"), dir("中间"), dir("奥室盟"), file("知识.txt")],
+        );
+        fs.insert_dir(
+            r"C:\p\客户\奥盟",
+            vec![dir("知识"), dir("资料"), file("知识.txt"), file("合同.txt")],
+        );
+        fs.insert_dir(
+            r"C:\p\客户\奥盟\知识",
+            vec![
+                dir("子目录"),
+                file("知识报告.docx"),
+                file("其他.txt"),
+                file("知了识.txt"),
+            ],
+        );
+        fs.insert_dir(
+            r"C:\p\客户\奥盟\知识\子目录",
+            vec![file("知识卡片.md"), file("其他.md")],
+        );
+        fs.insert_dir(
+            r"C:\p\客户\奥盟\资料",
+            vec![file("知识库.txt"), file("此外.txt")],
+        );
+        fs.insert_dir(r"C:\p\客户\中间", vec![dir("奥盟"), file("知识.txt")]);
+        fs.insert_dir(r"C:\p\客户\中间\奥盟", vec![dir("知识")]);
+        fs.insert_dir(
+            r"C:\p\客户\中间\奥盟\知识",
+            vec![file("知识笔记.txt"), file("报告.txt")],
+        );
+        fs.insert_dir(r"C:\p\客户\奥室盟", vec![dir("知识")]);
+        fs.insert_dir(
+            r"C:\p\客户\奥室盟\知识",
+            vec![file("知识资料.txt"), file("其他.txt")],
+        );
+        fs.insert_dir(r"C:\p\其他", vec![file("知识.txt")]);
+
+        let (sink, rx) = collect();
+        let svc = SearchService::new(Arc::clone(&fs) as Arc<dyn Fs>, sink);
+        let query = |text: &str, names: NameMatch| Query {
+            names,
+            ..Query::parse(text, Clock::default())
+        };
+
+        // A name-only search sees the whole tree; adding a folder prefix must walk again because
+        // the walk now decides which items can reach nucleo.
+        let g = svc.start_parsed(
+            PathBuf::from(r"C:\p"),
+            false,
+            query("知识", NameMatch::Exact),
+        );
+        let r = settle(&rx, g);
+        assert!(rels(&r).contains(&r"其他\知识.txt".to_owned()));
+        assert!(rels(&r).contains(&r"客户\知识.txt".to_owned()));
+        let listed = fs.read_dir_calls();
+
+        let mut exact = [
+            r"客户\奥盟\知识",
+            r"客户\奥盟\知识.txt",
+            r"客户\奥盟\知识\子目录\知识卡片.md",
+            r"客户\奥盟\知识\知识报告.docx",
+            r"客户\奥盟\资料\知识库.txt",
+            r"客户\中间\奥盟\知识",
+            r"客户\中间\奥盟\知识\知识笔记.txt",
+        ];
+        exact.sort_unstable();
+        let g = svc.set_parsed(query("客户/奥盟/知识", NameMatch::Exact));
+        let r = settle(&rx, g);
+        assert_eq!(sorted(&r), exact);
+        assert!(fs.read_dir_calls() > listed, "the folder prefix rewalked");
+        assert_eq!(r.similar, 0);
+
+        // Both separators work, repeated and trailing ones are ignored, and pinyin matches the
+        // folder parts as well as the item's own name.
+        let g = svc.set_parsed(query(r"客户\奥盟\知识", NameMatch::Exact));
+        assert_eq!(sorted(&settle(&rx, g)), exact);
+        let g = svc.set_parsed(query(r"客户//奥盟/知识/", NameMatch::Exact));
+        assert_eq!(sorted(&settle(&rx, g)), exact);
+        let g = svc.set_parsed(query("kehu/aomeng/zhishi", NameMatch::Exact));
+        assert_eq!(sorted(&settle(&rx, g)), exact);
+
+        // A folder-only hit stays a folder: the files below it are not shown unless their own name
+        // also matches the last part.
+        let g = svc.set_parsed(query("客户/奥盟/子目录", NameMatch::Exact));
+        assert_eq!(sorted(&settle(&rx, g)), [r"客户\奥盟\知识\子目录"]);
+
+        // Similar matching keeps the exact hits and adds the fuzzy-only ones. The folder prefix is
+        // fuzzy too, so a fuzzy ancestor folder and a fuzzy item name both qualify.
+        let g = svc.set_parsed(query("客户/奥盟/知识", NameMatch::Similar));
+        let r = settle(&rx, g);
+        let mut expected: Vec<String> = exact.iter().map(|s| (*s).to_owned()).collect();
+        expected.extend([
+            r"客户\奥室盟\知识".to_owned(),
+            r"客户\奥室盟\知识\知识资料.txt".to_owned(),
+            r"客户\奥盟\知识\知了识.txt".to_owned(),
+        ]);
+        expected.sort();
+        assert_eq!(sorted(&r), expected);
+        assert_eq!(r.similar, 3);
+
+        let g = svc.set_query("", Clock::default());
+        assert!(settle(&rx, g).hits.is_empty());
     }
 
     /// #1648: names with a full-width mark or an emoji that end with the text typed are exact
@@ -2179,6 +2366,7 @@ mod tests {
             root: PathBuf::from(r"\\nas\s"),
             show_hidden: false,
             query: Query::parse("x", Clock::default()),
+            path_dirs: None,
             index: None,
             root_items: parking_lot::Mutex::new(None),
         };

@@ -1,0 +1,794 @@
+diff --git a/crates/app/locales/settings.yml b/crates/app/locales/settings.yml
+index f856cca8..fc449354 100644
+--- a/crates/app/locales/settings.yml
++++ b/crates/app/locales/settings.yml
+@@ -5300,23 +5300,41 @@ settings.archives_as_folders_desc:
+   sk: Aj keď je ich predvoleným programom iný program
+   cs: I když je jejich výchozím programem jiný program
+ settings.double_click_up:
+-  en: "Double-click empty space to go up"
+-  zh-TW: "在空白處按兩下回到上一層"
+-  zh-CN: "双击空白处返回上一级"
+-  de: Doppelklick auf leere Fläche geht nach oben
+-  es: Doble clic en espacio vacío para subir
+-  pt-BR: Clique duas vezes no espaço vazio para subir um nível
+-  ja: 空白部分をダブルクリックして上の階層へ
+-  ru: "Двойной щелчок по пустому месту — вверх"
+-  fr: "Double-cliquer sur un espace vide pour remonter"
+-  ko: "빈 공간을 두 번 클릭하여 위로 이동"
+-  th: "ดับเบิลคลิกพื้นที่ว่างเพื่อขึ้นไปหนึ่งระดับ"
+-  vi: Bấm đúp vào khoảng trống để lên một cấp
+-  it: Doppio clic su uno spazio vuoto per salire di livello
+-  pl: Kliknij dwukrotnie puste miejsce, aby przejść w górę
+-  uk: Подвійне клацання на порожньому місці — на рівень вище
+-  sk: Dvojitým kliknutím na prázdne miesto prejdete nahor
+-  cs: Dvojitým kliknutím na prázdné místo přejít o úroveň výš
++  en: Double-click empty space
++  zh-TW: 在空白處按兩下
++  zh-CN: 双击空白处
++  de: Doppelklick auf leere Fläche
++  es: Doble clic en espacio vacío
++  pt-BR: Clique duas vezes no espaço vazio
++  ja: 空白部分をダブルクリック
++  ru: "Двойной щелчок по пустому месту"
++  fr: "Double-cliquer sur un espace vide"
++  ko: "빈 공간을 두 번 클릭"
++  th: "ดับเบิลคลิกพื้นที่ว่าง"
++  vi: Bấm đúp vào khoảng trống
++  it: Doppio clic su uno spazio vuoto
++  pl: Kliknij dwukrotnie puste miejsce
++  uk: Подвійне клацання на порожньому місці
++  sk: Dvojitým kliknutím na prázdne miesto
++  cs: Dvojitým kliknutím na prázdné místo
++settings.double_click_listary:
++  en: Listary menu
++  zh-TW: Listary 選單
++  zh-CN: Listary 菜单
++  de: Listary-Menü
++  es: Menú de Listary
++  pt-BR: Menu do Listary
++  ja: Listary メニュー
++  ru: "Меню Listary"
++  fr: "Menu Listary"
++  ko: "Listary 메뉴"
++  th: "เมนู Listary"
++  vi: Menu Listary
++  it: Menu Listary
++  pl: Menu Listary
++  uk: Меню Listary
++  sk: Ponuka Listary
++  cs: Nabídka Listary
+ settings.status_marks:
+   en: "Show status marks"
+   zh-TW: "顯示狀態標記"
+@@ -5353,6 +5371,24 @@ settings.status_marks_desc:
+   uk: Зміни в Git і Subversion, а також позначки програм, як-от Google Диска
+   sk: Zmeny v Git a Subversion a značky z programov, ako je Disk Google
+   cs: Změny v Gitu a Subversion a značky programů, například Disku Google
++settings.show_cloud_status:
++  en: "Show cloud sync status"
++  zh-TW: "顯示雲端同步狀態"
++  zh-CN: "显示云同步状态"
++  de: "Cloud-Synchronisierungsstatus anzeigen"
++  es: "Mostrar el estado de sincronización en la nube"
++  pt-BR: "Mostrar o status de sincronização na nuvem"
++  ja: "クラウドの同期状態を表示"
++  ru: "Показывать состояние синхронизации с облаком"
++  fr: "Afficher l’état de synchronisation dans le cloud"
++  ko: "클라우드 동기화 상태 표시"
++  th: "แสดงสถานะการซิงค์คลาวด์"
++  vi: "Hiển thị trạng thái đồng bộ đám mây"
++  it: "Mostra lo stato di sincronizzazione nel cloud"
++  pl: "Pokaż stan synchronizacji w chmurze"
++  uk: "Показувати стан синхронізації з хмарою"
++  sk: "Zobraziť stav synchronizácie s cloudom"
++  cs: "Zobrazit stav synchronizace s cloudem"
+ settings.folder_sizes:
+   en: "Calculate folder sizes"
+   zh-TW: "計算資料夾大小"
+diff --git a/crates/app/src/explorer.rs b/crates/app/src/explorer.rs
+index c1439463..cd4674dc 100644
+--- a/crates/app/src/explorer.rs
++++ b/crates/app/src/explorer.rs
+@@ -1359,6 +1359,8 @@ pub(crate) struct DisplayPrefs {
+     pub(crate) network_thumbnails: bool,
+     /// Mark what Git, Subversion and other programs say of an item (settings).
+     pub(crate) status_marks: bool,
++    /// Show the cloud state after names (settings).
++    pub(crate) show_cloud_status: bool,
+     /// Names given to mapped drives and network places (settings), shown for their roots.
+     pub(crate) place_names: crate::place_names::Names,
+     /// Language currently used for input placeholders.
+@@ -1387,6 +1389,7 @@ impl DisplayPrefs {
+             show_thumbnails: settings.show_thumbnails,
+             network_thumbnails: settings.network_thumbnails,
+             status_marks: settings.status_marks,
++            show_cloud_status: settings.show_cloud_status,
+             place_names: settings.place_names.clone(),
+             language: crate::settings::Language::System,
+             show_hidden: settings.show_hidden,
+@@ -1410,6 +1413,7 @@ impl DisplayPrefs {
+         self.show_thumbnails = settings.show_thumbnails;
+         self.network_thumbnails = settings.network_thumbnails;
+         self.status_marks = settings.status_marks;
++        self.show_cloud_status = settings.show_cloud_status;
+         if self.place_names != settings.place_names {
+             self.place_names = settings.place_names.clone();
+         }
+diff --git a/crates/app/src/explorer/view/decor.rs b/crates/app/src/explorer/view/decor.rs
+index 3513c1ce..e19ffd36 100644
+--- a/crates/app/src/explorer/view/decor.rs
++++ b/crates/app/src/explorer/view/decor.rs
+@@ -206,10 +206,14 @@ impl Explorer {
+             known: self.known_folders(here, entries, items, cx),
+             programs: self.program_marks_of(names),
+             cut: self.cut_flags(names, cx),
+-            cloud: CloudMarks::Listed(
+-                here.is_some_and(|p| self.in_cloud(p)),
+-                self.cloud.snapshot(),
+-            ),
++            cloud: if self.display.show_cloud_status {
++                CloudMarks::Listed(
++                    here.is_some_and(|p| self.in_cloud(p)),
++                    self.cloud.snapshot(),
++                )
++            } else {
++                CloudMarks::Unread
++            },
+             versions: self.version_marks.snapshot(),
+             locked: self.locked_flags(names),
+             words: self.searched_words(),
+@@ -219,7 +223,9 @@ impl Explorer {
+     /// How many states `entry` of the folder shown has after its name
+     /// ([`Decoration::state_badges`]), `in_cloud` when the folder is in a sync root.
+     pub(super) fn states_of(&self, entry: &Entry, in_cloud: bool) -> usize {
+-        let clouded = entry.cloud_status(in_cloud, None).is_some() || self.is_locked(&entry.name);
++        let clouded = (self.display.show_cloud_status
++            && entry.cloud_status(in_cloud, None).is_some())
++            || self.is_locked(&entry.name);
+         usize::from(clouded)
+             + usize::from(self.version_marks.of(&entry.name).is_some())
+             + self
+@@ -265,7 +271,11 @@ impl Explorer {
+             targets: self.link_targets(Some(root), hits, 0..hits.len(), cx),
+             known: self.known_folders(Some(root), hits, 0..hits.len(), cx),
+             cut: self.hits_cut(root, hits, cx),
+-            cloud: CloudMarks::Found(here && self.in_cloud(root), self.cloud.snapshot()),
++            cloud: if self.display.show_cloud_status {
++                CloudMarks::Found(here && self.in_cloud(root), self.cloud.snapshot())
++            } else {
++                CloudMarks::Unread
++            },
+             versions: if here {
+                 self.version_marks.snapshot()
+             } else {
+diff --git a/crates/app/src/explorer/view/list.rs b/crates/app/src/explorer/view/list.rs
+index e42a8488..3d778842 100644
+--- a/crates/app/src/explorer/view/list.rs
++++ b/crates/app/src/explorer/view/list.rs
+@@ -51,6 +51,7 @@ use crate::media::{ItemPicture, MediaKey};
+ use crate::prefs::Col;
+ use crate::press_guard::{is_double_click, once};
+ use crate::shell::KnownFolder;
++use crate::settings::DoubleClickEmpty;
+ use crate::text_input::TextInput;
+ use crate::theme;
+ 
+@@ -1890,17 +1891,26 @@ impl Explorer {
+                 MouseButton::Left,
+                 cx.listener(|this, e: &MouseDownEvent, window, cx| {
+                     window.focus(&this.list_focus, cx);
+-                    // Double click on empty space goes up (setting, off by default); presses on
+-                    // items are handled by the row.
+-                    let up = this.press.twice_on_empty(is_double_click(e.click_count))
+-                        && crate::settings::SettingsStore::global(cx)
++                    // Double click on empty space runs the chosen action; presses on items are
++                    // handled by the row.
++                    if this.press.twice_on_empty(is_double_click(e.click_count)) {
++                        let action = crate::settings::SettingsStore::global(cx)
+                             .read(cx)
+                             .settings
+-                            .double_click_up;
+-                    if up {
+-                        this.marquee = None;
+-                        this.go_up(&GoUp, window, cx);
+-                        return;
++                            .double_click_empty;
++                        match action {
++                            DoubleClickEmpty::None => {}
++                            DoubleClickEmpty::Up => {
++                                this.marquee = None;
++                                this.go_up(&GoUp, window, cx);
++                                return;
++                            }
++                            DoubleClickEmpty::Listary => {
++                                this.marquee = None;
++                                crate::listary::show_menu();
++                                return;
++                            }
++                        }
+                     }
+                     this.on_list_left_down(e, cx);
+                 }),
+diff --git a/crates/app/src/home.rs b/crates/app/src/home.rs
+index e981039c..09ff12a4 100644
+--- a/crates/app/src/home.rs
++++ b/crates/app/src/home.rs
+@@ -30,7 +30,7 @@ use std::collections::HashMap;
+ use std::path::{Component, Path, PathBuf};
+ use std::rc::Rc;
+ use std::sync::Arc;
+-use std::time::SystemTime;
++use std::time::{Duration, Instant, SystemTime};
+ 
+ use gpui::{
+     AnyElement, App, Bounds, ClickEvent, Context, Div, DragMoveEvent, Entity, EventEmitter,
+@@ -50,7 +50,7 @@ use crate::key_reorder::KeyMove;
+ use crate::layout::places::arranged;
+ use crate::page_filter::{FilterPage, FilterTarget, SearchBox, SearchBoxEvent};
+ use crate::press_guard::is_double_click;
+-use crate::settings::{HomePart, SettingsStore};
++use crate::settings::{DoubleClickEmpty, HomePart, SettingsStore};
+ use crate::shell::{Place, PlaceKind, Shell};
+ use crate::text_input::TextInput;
+ use crate::theme;
+@@ -580,6 +580,10 @@ pub(crate) struct HomePage {
+     said: Option<String>,
+     /// Every part is hidden (as of the last frame): the page says so and offers the setting.
+     nothing_shown: bool,
++    /// When the last left press landed on empty space, for the double-click-on-empty action.
++    empty_click: Option<Instant>,
++    /// When the last left press landed on something that is not empty space.
++    item_press_at: Option<Instant>,
+ }
+ 
+ impl EventEmitter<HomeEvent> for HomePage {}
+@@ -740,11 +744,62 @@ impl HomePage {
+             cards_origin: None,
+             said: None,
+             nothing_shown: false,
++            empty_click: None,
++            item_press_at: None,
+         };
+         this.reload(cx);
+         this
+     }
+ 
++    /// A left press on something that is not empty space (a card, a recent file, a heading or a
++    /// button): it must not count towards a double click on Home's empty space.
++    fn on_item_mouse_down(
++        &mut self,
++        event: &MouseDownEvent,
++        _: &mut Window,
++        _: &mut Context<Self>,
++    ) {
++        if event.button == MouseButton::Left {
++            self.item_press_at = Some(Instant::now());
++            self.empty_click = None;
++        }
++    }
++
++    /// A left press reached Home itself, not a card, a recent file, a heading or a button. A
++    /// double click there runs the configured empty-space action; Home has no folder to go up to.
++    fn on_page_mouse_down(
++        &mut self,
++        event: &MouseDownEvent,
++        _: &mut Window,
++        cx: &mut Context<Self>,
++    ) {
++        const DOUBLE_CLICK_SLACK: Duration = Duration::from_secs(1);
++        const ITEM_PRESS: Duration = Duration::from_millis(100);
++
++        let on_item = self
++            .item_press_at
++            .take()
++            .is_some_and(|at| at.elapsed() < ITEM_PRESS);
++        if on_item {
++            self.empty_click = None;
++            return;
++        }
++        let before = self.empty_click.replace(Instant::now());
++        if !is_double_click(event.click_count)
++            || !before.is_some_and(|at| at.elapsed() < DOUBLE_CLICK_SLACK)
++        {
++            return;
++        }
++        if SettingsStore::global(cx)
++            .read(cx)
++            .settings
++            .double_click_empty
++            == DoubleClickEmpty::Listary
++        {
++            crate::listary::show_menu();
++        }
++    }
++
+     /// Esc during a card drag: the card goes back to the place it had when it started, and with
+     /// it the others.
+     pub(crate) fn cancel_card_drag(&mut self, cx: &mut Context<Self>) {
+@@ -1025,6 +1080,7 @@ impl HomePage {
+                     });
+                 }),
+             )
++            .capture_any_mouse_down(cx.listener(Self::on_item_mouse_down))
+             .map(|d| {
+                 if folded {
+                     d.py(theme::s_12()).border_b_1().border_color(theme::line())
+@@ -1103,7 +1159,10 @@ impl HomePage {
+                     .child(t!("home.nothing_shown").into_owned()),
+             )
+             .child(
+-                div().mt(theme::s_8()).child(
++                div()
++                    .mt(theme::s_8())
++                    .capture_any_mouse_down(cx.listener(Self::on_item_mouse_down))
++                    .child(
+                     crate::components::Button::new(
+                         "home-open-settings",
+                         t!("cmd.open_settings").into_owned(),
+@@ -1111,7 +1170,7 @@ impl HomePage {
+                     .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
+                         cx.emit(HomeEvent::OpenSettings);
+                     })),
+-                ),
++                    ),
+             )
+             .into_any_element()
+     }
+@@ -1265,7 +1324,8 @@ impl HomePage {
+                             by_key: false,
+                         });
+                     }),
+-                );
++                )
++                .capture_any_mouse_down(cx.listener(Self::on_item_mouse_down));
+             self.key_spot(
+                 row,
+                 || {
+@@ -1331,6 +1391,7 @@ impl HomePage {
+                 }),
+             )
+         })
++        .capture_any_mouse_down(cx.listener(Self::on_item_mouse_down))
+     }
+ 
+     /// A favorite as a large card, icon over name; a long name is cut and shown whole in the tooltip.
+@@ -2245,6 +2306,10 @@ impl Render for HomePage {
+             .id("home-scroll")
+             .key_context(CONTEXT)
+             .track_focus(&self.focus)
++            .on_mouse_down(
++                MouseButton::Left,
++                cx.listener(Self::on_page_mouse_down),
++            )
+             // The focused node the cards are reported under (see `key_spot`).
+             .a11y(gpui::Role::Group, t!("home.title"))
+             .on_action(cx.listener(Self::home_left))
+diff --git a/crates/app/src/lib.rs b/crates/app/src/lib.rs
+index b6920943..28a35c93 100644
+--- a/crates/app/src/lib.rs
++++ b/crates/app/src/lib.rs
+@@ -125,6 +125,7 @@ mod known_places;
+ mod layout;
+ #[cfg(windows)]
+ mod legacy_tools;
++mod listary;
+ mod localized;
+ mod low_memory;
+ mod media;
+diff --git a/crates/app/src/listary.rs b/crates/app/src/listary.rs
+new file mode 100644
+index 00000000..9d00033b
+--- /dev/null
++++ b/crates/app/src/listary.rs
+@@ -0,0 +1,21 @@
++// Copyright (C) 2026 Koimsurai
++// SPDX-License-Identifier: AGPL-3.0-only
++// Additional terms under section 7 of the license: see NOTICE.
++
++//! Listary's popup menu, opened with its own hotkey. Arke's double-click-on-empty action uses it.
++
++use crate::platform::hotkey::{Chord, press};
++
++/// Listary's Options › Hotkey › "Show popup menu".
++const LISTARY_MENU_HOTKEY: &str = "ctrl-alt-m";
++
++/// Sends Listary's "Show popup menu" hotkey, so Listary opens its menu at the pointer.
++pub(crate) fn show_menu() {
++    let Some(chord) = Chord::parse(LISTARY_MENU_HOTKEY) else {
++        log::warn!("Listary menu hotkey {LISTARY_MENU_HOTKEY} is not a key chord");
++        return;
++    };
++    if !press(&chord) {
++        log::warn!("could not send Listary menu hotkey {LISTARY_MENU_HOTKEY}");
++    }
++}
+diff --git a/crates/app/src/platform/hotkey.rs b/crates/app/src/platform/hotkey.rs
+index 49417a7d..6d47368c 100644
+--- a/crates/app/src/platform/hotkey.rs
++++ b/crates/app/src/platform/hotkey.rs
+@@ -8,4 +8,9 @@
+ pub(crate) use arke_platform::hotkey::{Chord, HotkeyError};
+ 
+ #[cfg(windows)]
+-pub(crate) use super::windows::hotkey::register;
++pub(crate) use super::windows::hotkey::{press, register};
++
++#[cfg(not(windows))]
++pub(crate) fn press(_: &Chord) -> bool {
++    false
++}
+diff --git a/crates/app/src/settings.rs b/crates/app/src/settings.rs
+index cd7df380..5dc52b85 100644
+--- a/crates/app/src/settings.rs
++++ b/crates/app/src/settings.rs
+@@ -832,6 +832,19 @@ pub(crate) enum NavScope {
+     WithinTab,
+ }
+ 
++/// What a double click on empty space in the file list does.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
++#[serde(rename_all = "snake_case")]
++pub(crate) enum DoubleClickEmpty {
++    /// Nothing.
++    #[default]
++    None,
++    /// Go up one folder, as in File Explorer.
++    Up,
++    /// Opens Listary's popup menu.
++    Listary,
++}
++
+ /// A saved SFTP or WebDAV location.
+ #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+ #[serde(default)]
+@@ -1244,6 +1257,8 @@ pub(crate) struct Settings {
+     /// Mark the files Git or Subversion says were changed or are new, and what other programs'
+     /// icon overlays say of a file.
+     pub(crate) status_marks: bool,
++    /// Show the cloud state after names: online-only, local, pinned, syncing or not synced.
++    pub(crate) show_cloud_status: bool,
+     /// The tags the user made, in their order (#312). What is tagged with them is not here but in
+     /// a file of its own (`tags.rs`).
+     pub(crate) tags: Vec<arke_core::tags::Tag>,
+@@ -1302,8 +1317,8 @@ pub(crate) struct Settings {
+     /// (`external.rs`). Empty: off. Before 0.10 `use_teracopy` (see
+     /// `legacy_tools::migrate`).
+     pub(crate) external_copy: String,
+-    /// Double click on empty list space goes up one level.
+-    pub(crate) double_click_up: bool,
++    /// What a double click on empty list space does.
++    pub(crate) double_click_empty: DoubleClickEmpty,
+     /// Compute folder sizes in the background (local disks only).
+     pub(crate) folder_sizes: bool,
+     /// Treat dot-prefixed items (`.git`, `.vscode`) as hidden.
+@@ -1577,6 +1592,7 @@ impl Default for Settings {
+             show_thumbnails: true,
+             network_thumbnails: true,
+             status_marks: true,
++            show_cloud_status: true,
+             tags: Vec::new(),
+             tags_on: true,
+             tag_names: false,
+@@ -1601,7 +1617,7 @@ impl Default for Settings {
+             queue_same_drive: true,
+             verify_copies: false,
+             external_copy: String::new(),
+-            double_click_up: false,
++            double_click_empty: DoubleClickEmpty::None,
+             folder_sizes: true,
+             // As every Linux file manager does: the home folder is full of them.
+             hide_dotfiles: cfg!(unix),
+@@ -2363,6 +2379,34 @@ mod tests {
+         assert!(serde_json::from_value::<Language>(serde_json::json!("klingon")).is_err());
+     }
+ 
++    /// A file from before the empty-space click became a choice keeps its "go up", and the new
++    /// choice wins when both keys are present.
++    #[test]
++    fn the_empty_space_click_reads_the_old_switch_and_the_choices() {
++        let parse = |json: &str| {
++            parse_settings(json.as_bytes(), std::path::Path::new("settings.json")).unwrap()
++        };
++        let old = parse(r#"{"double_click_up": true}"#);
++        assert_eq!(old.double_click_empty, DoubleClickEmpty::Up);
++        assert!(!old.other.contains_key("double_click_up"));
++        assert_eq!(
++            parse(r#"{"double_click_up": false}"#).double_click_empty,
++            DoubleClickEmpty::None
++        );
++        assert_eq!(
++            parse(r#"{"double_click_empty": "listary"}"#).double_click_empty,
++            DoubleClickEmpty::Listary
++        );
++        assert_eq!(
++            parse(r#"{"double_click_up": true, "double_click_empty": "none"}"#).double_click_empty,
++            DoubleClickEmpty::None
++        );
++        assert_eq!(
++            parse(r#"{"double_click_empty": "from-a-later-version"}"#).double_click_empty,
++            DoubleClickEmpty::None
++        );
++    }
++
+     /// Global search network locations: user-added plus, when auto is on, network drives and recent shares,
+     /// minus exclusions, without duplicates.
+     #[test]
+diff --git a/crates/app/src/settings/read.rs b/crates/app/src/settings/read.rs
+index e47ffaa9..0d3a5784 100644
+--- a/crates/app/src/settings/read.rs
++++ b/crates/app/src/settings/read.rs
+@@ -15,7 +15,7 @@ use serde::de::DeserializeOwned;
+ use serde::{Deserialize, Deserializer};
+ use serde_json::{Map, Value};
+ 
+-use super::{HANDLED_KEYS, Settings, SidebarSection, lenient_field};
++use super::{DoubleClickEmpty, HANDLED_KEYS, Settings, SidebarSection, lenient_field};
+ use crate::custom_commands::CustomCommand;
+ use crate::session_state::OLD_KEYS;
+ 
+@@ -165,9 +165,18 @@ macro_rules! settings {
+     ) => {
+         /// The settings in `keys`: the defaults, with what the file holds on top. Also the keys
+         /// whose value can't be read.
+-        fn from_keys(keys: Map<String, Value>) -> (Settings, Vec<String>) {
++        fn from_keys(mut keys: Map<String, Value>) -> (Settings, Vec<String>) {
++            // Before `double_click_empty` was a choice it was the `double_click_up` switch.
++            // Taking the key out here keeps it out of `other`, so the next save drops it.
++            let legacy_up = keys
++                .remove("double_click_up")
++                .and_then(|value| value.as_bool());
++            let has_choice = keys.contains_key("double_click_empty");
+             let mut file = File { keys, unread: Vec::new(), kept: BTreeMap::new() };
+             let mut settings = Settings::default();
++            if !has_choice && legacy_up == Some(true) {
++                settings.double_click_empty = DoubleClickEmpty::Up;
++            }
+             let Settings {
+                 version,
+                 other,
+@@ -214,11 +223,11 @@ settings! {
+         dav_redirects place_names favorite_names favorite_icons sidebar_collapsed
+         sidebar_peek sidebar_peek_edge sidebar_follow
+         layout_tip_seen font font_weight text_size background_image background_opacity ui_scale sidebar_width
+-        sidebar_split show_hidden show_extensions show_thumbnails network_thumbnails status_marks
++        sidebar_split show_hidden show_extensions show_thumbnails network_thumbnails status_marks show_cloud_status
+         tags_on tag_names
+         sort_descending default_icon_size remember_folder_views keep_running open_folders_in_arke
+         win_e_opens_arke single_window swipe_nav fast_recycle fast_copy confirm_recycle
+-        warn_extension_change queue_same_drive verify_copies external_copy double_click_up
++        warn_extension_change queue_same_drive verify_copies external_copy
+         folder_sizes hide_dotfiles show_protected single_click point_to_select archives_as_folders show_checkboxes
+         status_chip group_rows group_folders_own details_tree full_dates show_modified show_created column_widths
+         preview_width preview_room preview_split preview_info_hidden look_width look_height video_volume
+@@ -234,7 +243,7 @@ settings! {
+     lenient:
+         tab_layout tab_strip_place new_tab last_tab density search_default theme dark_shade file_icons accent
+         tint material copy_path_style start_location sort_by folders default_view nav_scope
+-        language drag_default update_channel_choice group_by;
++        language drag_default update_channel_choice group_by double_click_empty;
+     lists:
+         pinned favorite_groups favorite_files search_network search_network_excluded
+         search_skipped_drives search_excluded search_defaults_added_back net_places_removed
+diff --git a/crates/app/src/tests/listing.rs b/crates/app/src/tests/listing.rs
+index 54bec15a..b6b4c722 100644
+--- a/crates/app/src/tests/listing.rs
++++ b/crates/app/src/tests/listing.rs
+@@ -904,7 +904,9 @@ fn a_quick_second_press_on_retry_does_not_go_up(cx: &mut TestAppContext) {
+     });
+     cx.update(|_, cx| {
+         crate::settings::SettingsStore::global(cx)
+-            .update(cx, |s, cx| s.update(|st| st.double_click_up = true, cx));
++            .update(cx, |s, cx| {
++                s.update(|st| st.double_click_empty = crate::settings::DoubleClickEmpty::Up, cx);
++            });
+     });
+     cx.update(|window, _| window.refresh());
+     cx.run_until_parked();
+@@ -1036,7 +1038,9 @@ fn double_click_on_empty_space_goes_up_when_enabled(cx: &mut TestAppContext) {
+     );
+     cx.update(|_, cx| {
+         crate::settings::SettingsStore::global(cx)
+-            .update(cx, |s, cx| s.update(|st| st.double_click_up = true, cx));
++            .update(cx, |s, cx| {
++                s.update(|st| st.double_click_empty = crate::settings::DoubleClickEmpty::Up, cx);
++            });
+     });
+     double_click(cx);
+     wait_until(cx, &view, "back up one level", loaded(r"C:\p"));
+diff --git a/crates/app/src/tests/notice_timeout.rs b/crates/app/src/tests/notice_timeout.rs
+index b29dfd4b..cb4dd44c 100644
+--- a/crates/app/src/tests/notice_timeout.rs
++++ b/crates/app/src/tests/notice_timeout.rs
+@@ -146,7 +146,9 @@ fn a_press_on_the_notice_does_not_reach_the_list_under_it(cx: &mut TestAppContex
+     wait_until(cx, &view, "load", loaded(r"C:\p\child"));
+     cx.update(|_, cx| {
+         crate::settings::SettingsStore::global(cx)
+-            .update(cx, |s, cx| s.update(|st| st.double_click_up = true, cx));
++            .update(cx, |s, cx| {
++                s.update(|st| st.double_click_empty = crate::settings::DoubleClickEmpty::Up, cx);
++            });
+     });
+     show(&view, cx);
+     let at = cx
+diff --git a/crates/app/src/workspace/settings_panel/files.rs b/crates/app/src/workspace/settings_panel/files.rs
+index a4918a26..47cd3264 100644
+--- a/crates/app/src/workspace/settings_panel/files.rs
++++ b/crates/app/src/workspace/settings_panel/files.rs
+@@ -16,7 +16,7 @@ use super::rows::{
+ use super::{Page, SettingsPanel};
+ use crate::assets::Icon;
+ use crate::explorer::drop_policy::DragDefault;
+-use crate::settings::{NavScope, Settings, SettingsStore};
++use crate::settings::{DoubleClickEmpty, NavScope, Settings, SettingsStore};
+ use crate::text_input::{InputEvent, TextInput};
+ use crate::theme;
+ 
+@@ -93,6 +93,14 @@ on_off_row!(
+     "status-marks",
+     status_marks
+ );
++on_off_row!(
++    show_cloud_status,
++    Icon::Cloud,
++    t!("settings.show_cloud_status"),
++    None,
++    "show-cloud-status",
++    show_cloud_status
++);
+ on_off_row!(
+     tags,
+     Icon::Tag,
+@@ -189,14 +197,29 @@ on_off_row!(
+     "status-chip",
+     status_chip
+ );
+-on_off_row!(
+-    double_click_up,
+-    Icon::ArrowUp,
+-    t!("settings.double_click_up"),
+-    None,
+-    "double-click-up",
+-    double_click_up
+-);
++/// What double-clicking empty list space does.
++pub(super) fn double_click_empty_options() -> [(DoubleClickEmpty, Cow<'static, str>); 3] {
++    [
++        (DoubleClickEmpty::None, t!("settings.background_none")),
++        (DoubleClickEmpty::Up, t!("cmd.go_up")),
++        (DoubleClickEmpty::Listary, t!("settings.double_click_listary")),
++    ]
++}
++
++pub(super) fn double_click_empty(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
++    card(
++        Icon::ArrowUp,
++        t!("settings.double_click_up"),
++        None,
++        choice(
++            "double-click-empty",
++            &double_click_empty_options(),
++            p.s.double_click_empty,
++            |st, v| st.double_click_empty = v,
++            p.ui,
++        ),
++    )
++}
+ 
+ /// What back and forward move through.
+ pub(super) fn nav_scope_options() -> [(NavScope, Cow<'static, str>); 2] {
+diff --git a/crates/app/src/workspace/settings_panel/registry.rs b/crates/app/src/workspace/settings_panel/registry.rs
+index 02b99bc9..4a88fc81 100644
+--- a/crates/app/src/workspace/settings_panel/registry.rs
++++ b/crates/app/src/workspace/settings_panel/registry.rs
+@@ -837,6 +837,14 @@ pub(super) static ROWS: &[Row] = &[
+         "google drive",
+     ])
+     .holds(on_off!(status_marks)),
++    Row::new(
++        (P::Browsing, G::Shown, 66),
++        "show-cloud-status",
++        "settings.show_cloud_status",
++        files::show_cloud_status,
++    )
++    .words(&["cloud", "sync", "onedrive", "nutstore", "google drive"])
++    .holds(on_off!(show_cloud_status)),
+     Row::new((P::Browsing, G::Shown, 67), "tags", "tag.list", files::tags)
+         .words(&["label", "bookmark", "color", "tag.turn_off"])
+         .holds(on_off!(tags_on)),
+@@ -894,11 +902,15 @@ pub(super) static ROWS: &[Row] = &[
+     .holds(on_off!(status_chip)),
+     Row::new(
+         (P::Browsing, G::Clicking, 50),
+-        "double-click-up",
++        "double-click-empty",
+         "settings.double_click_up",
+-        files::double_click_up,
++        files::double_click_empty,
+     )
+-    .holds(on_off!(double_click_up)),
++    .words(&["listary"])
++    .holds(plain!(double_click_empty, |s| label_of(
++        &files::double_click_empty_options(),
++        &s.double_click_empty
++    ))),
+     Row::new(
+         (P::Browsing, G::Clicking, 60),
+         "nav-scope",
+diff --git a/crates/platform/src/windows/hotkey.rs b/crates/platform/src/windows/hotkey.rs
+index 898878e1..f695c734 100644
+--- a/crates/platform/src/windows/hotkey.rs
++++ b/crates/platform/src/windows/hotkey.rs
+@@ -14,8 +14,9 @@ use std::thread::JoinHandle;
+ use windows::Win32::Foundation::{ERROR_HOTKEY_ALREADY_REGISTERED, LPARAM, WPARAM};
+ use windows::Win32::System::Threading::GetCurrentThreadId;
+ use windows::Win32::UI::Input::KeyboardAndMouse::{
+-    HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, RegisterHotKey,
+-    UnregisterHotKey,
++    HOT_KEY_MODIFIERS, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT,
++    KEYEVENTF_KEYUP, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, RegisterHotKey,
++    SendInput, UnregisterHotKey, VIRTUAL_KEY,
+ };
+ use windows::Win32::UI::WindowsAndMessaging::{
+     GetMessageW, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, WM_HOTKEY, WM_QUIT,
+@@ -68,6 +69,60 @@ pub fn register(chord: &Chord, tx: flume::Sender<()>) -> Result<Registration, Ho
+     }
+ }
+ 
++/// Presses `chord` once, as the user would on the keyboard. Whether Windows took every event.
++pub fn press(chord: &Chord) -> bool {
++    const VK_LSHIFT: u16 = 0xA0;
++    const VK_LCONTROL: u16 = 0xA2;
++    const VK_LMENU: u16 = 0xA4;
++    const VK_LWIN: u16 = 0x5B;
++
++    let Some(key) = virtual_key(&chord.key).and_then(|vk| u16::try_from(vk).ok()) else {
++        return false;
++    };
++    let mut keys = Vec::with_capacity(5);
++    for (held, vk) in [
++        (chord.ctrl, VK_LCONTROL),
++        (chord.alt, VK_LMENU),
++        (chord.shift, VK_LSHIFT),
++        (chord.win, VK_LWIN),
++    ] {
++        if held {
++            keys.push(vk);
++        }
++    }
++    keys.push(key);
++
++    let event = |vk: u16, up: bool| INPUT {
++        r#type: INPUT_KEYBOARD,
++        Anonymous: INPUT_0 {
++            ki: KEYBDINPUT {
++                wVk: VIRTUAL_KEY(vk),
++                dwFlags: if up {
++                    KEYEVENTF_KEYUP
++                } else {
++                    KEYBD_EVENT_FLAGS::default()
++                },
++                ..Default::default()
++            },
++        },
++    };
++    let mut inputs = Vec::with_capacity(keys.len() * 2);
++    for &vk in &keys {
++        inputs.push(event(vk, false));
++    }
++    for &vk in keys.iter().rev() {
++        inputs.push(event(vk, true));
++    }
++    #[expect(
++        clippy::cast_possible_wrap,
++        reason = "size_of::<INPUT>() is a few dozen bytes"
++    )]
++    let size = std::mem::size_of::<INPUT>() as i32;
++    // SAFETY: inputs is fully initialised with keyboard events.
++    let sent = unsafe { SendInput(&inputs, size) };
++    sent == u32::try_from(inputs.len()).unwrap_or(u32::MAX)
++}
++
+ fn run(
+     modifiers: HOT_KEY_MODIFIERS,
+     vk: u32,

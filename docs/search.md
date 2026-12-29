@@ -14,13 +14,21 @@ exact matches only. Filters can also be typed and combined:
 | `dm:` | `dm:today`, `dm:7d`, `dm:2026-11`, `dm:>2026-01-01` | Date modified: a keyword, the last N hours/days/weeks, or a date range |
 | `tag:` | `tag:work`, `tag:work,later`, `tag:"to do"` | Has any of these tags; `tag:work tag:later` has both |
 | `file:` / `folder:` | `folder: photos` | Only files or only folders |
-| `folder\name` | `docs\report` | Name inside a folder whose name matches `docs` |
+| `folder/name` | `客户/奥盟/知识`, `docs\report` | Path query: `/` and `\` are equivalent; parts before the last match folder ancestors in order, and the last matches item names in their subtree |
 | `content:` | `content:"due date"` | Text inside files, including PDF and Office documents (this folder and subfolders) |
 
 Wildcards work as in File Explorer, in every scope: `*` stands for any run of characters (or none)
 and `?` for exactly one, and the pattern covers the whole name, in any case. `report*` finds names
 that start with "report", `a*b` names that start with "a" and end with "b", `*.png` every PNG, and
 `*.*` everything (also names without a dot).
+
+In a path query, `/` and `\` are the same separator, so either can be typed without changing input
+methods. Every part before the last matches one folder name, and the parts must be found in order;
+folders between them may be skipped, but each later part is looked for only below the folder matched
+by the previous one. The last part then matches both folder and file names across the whole subtree
+of the last matched folder. A folder that matches by itself is shown without its unrelated files;
+a file appears only when its own name matches the last part. Exact, similar and pinyin matching
+apply to the last part, and pinyin also applies to the folder parts.
 
 With filters but no name (`ext:pdf dm:7d`), results are listed newest first. Date keywords also work
 in the interface language (今天, 本周, 本週…). On the whole computer, what you open often ranks higher;

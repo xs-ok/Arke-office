@@ -1,0 +1,337 @@
+diff --git a/crates/app/locales/settings.yml b/crates/app/locales/settings.yml
+index fc449354..8a538b15 100644
+--- a/crates/app/locales/settings.yml
++++ b/crates/app/locales/settings.yml
+@@ -5191,6 +5191,24 @@ settings.confirm_recycle_desc:
+   uk: Безповоротне видалення завжди потребує підтвердження
+   sk: Trvalé odstránenie vždy vyžaduje potvrdenie
+   cs: Trvalé odstranění vždy vyžaduje potvrzení
++settings.conflict_default:
++  en: "Default action for name conflicts"
++  zh-TW: "同名檔案的預設處理方式"
++  zh-CN: "同名文件默认处理方式"
++  de: "Standardaktion bei Namenskonflikten"
++  es: "Acción predeterminada para conflictos de nombres"
++  pt-BR: "Ação padrão para conflitos de nomes"
++  ja: "名前が競合したときの既定の動作"
++  ru: "Действие по умолчанию при совпадении имён"
++  fr: "Action par défaut en cas de conflit de noms"
++  ko: "이름이 충돌할 때의 기본 동작"
++  th: "การดำเนินการเริ่มต้นเมื่อชื่อซ้ำกัน"
++  vi: "Hành động mặc định khi trùng tên"
++  it: "Azione predefinita per i conflitti di nome"
++  pl: "Domyślna akcja przy konflikcie nazw"
++  uk: "Дія за замовчуванням у разі збігу імен"
++  sk: "Predvolená akcia pri zhode názvov"
++  cs: "Výchozí akce při shodě názvů"
+ settings.drag_default:
+   en: "Dragging files with no key held"
+   zh-TW: "不按任何鍵拖曳檔案時"
+diff --git a/crates/app/src/explorer.rs b/crates/app/src/explorer.rs
+index cd4674dc..1cfccc82 100644
+--- a/crates/app/src/explorer.rs
++++ b/crates/app/src/explorer.rs
+@@ -185,7 +185,6 @@ pub(crate) use confirm::{ConfirmButton, ConfirmKeys, confirm_keys};
+ // What the Properties window asks before and after a rename, as the list does.
+ pub(crate) use confirm::{admin_item, extension_changed};
+ pub(crate) use conflicts::Answers;
+-#[cfg(test)]
+ pub(crate) use conflicts::Choice;
+ pub(crate) use details::text_width;
+ pub(crate) use header::{ColumnList, Divider, Measure, Resizing, SortedBy, label_cell};
+diff --git a/crates/app/src/explorer/conflict_dialog.rs b/crates/app/src/explorer/conflict_dialog.rs
+index 6512b3c7..501fecf1 100644
+--- a/crates/app/src/explorer/conflict_dialog.rs
++++ b/crates/app/src/explorer/conflict_dialog.rs
+@@ -4,8 +4,10 @@
+ 
+ //! The name conflict dialog: one per copy or move, listing every item whose name is taken where
+ //! it goes (nested ones by their path), with both sides' size and modified date and the newer one
+-//! marked, and a choice per item (Keep both, Replace, Skip) plus buttons that set them all. The
+-//! job waits on its own thread for the answer (`conflicts::settle_with_user`).
++//! marked, and a choice per item (Keep both, Replace, Skip) plus buttons that set them all. Each
++//! conflict starts with the "Default action for name conflicts" setting where that choice is
++//! allowed, else Keep both. The job waits on its own thread for the answer
++//! (`conflicts::settle_with_user`).
+ //!
+ //! Like the confirmation dialog (`confirm.rs`) it covers the whole window and owns the keyboard
+ //! while open: Enter goes on with the choices shown, Esc cancels (nothing runs), Up and Down move
+@@ -258,8 +260,24 @@ impl Explorer {
+                 continue;
+             }
+             let (title, body) = question(&ask);
++            let preferred = crate::settings::SettingsStore::global(cx)
++                .read(cx)
++                .settings
++                .conflict_default;
++            let choices = ask
++                .scan
++                .conflicts
++                .iter()
++                .map(|conflict| {
++                    if conflict.allows(preferred) {
++                        preferred
++                    } else {
++                        Choice::KeepBoth
++                    }
++                })
++                .collect();
+             let open = Dialog {
+-                choices: vec![Choice::KeepBoth; ask.scan.conflicts.len()],
++                choices,
+                 ask,
+                 cursor: 0,
+                 title: title.into(),
+diff --git a/crates/app/src/explorer/conflicts.rs b/crates/app/src/explorer/conflicts.rs
+index bd5d9f56..b01795df 100644
+--- a/crates/app/src/explorer/conflicts.rs
++++ b/crates/app/src/explorer/conflicts.rs
+@@ -37,9 +37,13 @@ use super::AppEvent;
+ use crate::shell::{FileOp, Landing, OpOutcome, OpProgress, Placed, Seen, SettledOp};
+ 
+ /// What the user chose for one conflicting item.
+-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
++#[derive(
++    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
++)]
++#[serde(rename_all = "snake_case")]
+ pub(crate) enum Choice {
+     /// It lands under a free name ("a (2).txt"), beside what is there.
++    #[default]
+     KeepBoth,
+     /// It replaces the file of its name.
+     Replace,
+diff --git a/crates/app/src/settings.rs b/crates/app/src/settings.rs
+index 5dc52b85..ed9cc104 100644
+--- a/crates/app/src/settings.rs
++++ b/crates/app/src/settings.rs
+@@ -1311,6 +1311,9 @@ pub(crate) struct Settings {
+     pub(crate) warn_extension_change: bool,
+     /// Copies, moves and deletes on the same physical drive run one after another.
+     pub(crate) queue_same_drive: bool,
++    /// What each name conflict starts chosen as in the conflict dialog. A conflict that can't
++    /// allow the choice (Replace for a file against a folder) starts as Keep both.
++    pub(crate) conflict_default: crate::explorer::Choice,
+     /// Read copies back and compare them with their sources.
+     pub(crate) verify_copies: bool,
+     /// External copy program: copies and moves go to this command line instead of Arke's engine
+@@ -1615,6 +1618,7 @@ impl Default for Settings {
+             confirm_recycle: false,
+             warn_extension_change: true,
+             queue_same_drive: true,
++            conflict_default: crate::explorer::Choice::KeepBoth,
+             verify_copies: false,
+             external_copy: String::new(),
+             double_click_empty: DoubleClickEmpty::None,
+@@ -2407,6 +2411,31 @@ mod tests {
+         );
+     }
+ 
++    /// The default action for name conflicts reads the three names; a value from a later version
++    /// leaves the current default (Keep both).
++    #[test]
++    fn the_conflict_default_reads_the_three_choices() {
++        let parse = |json: &str| {
++            parse_settings(json.as_bytes(), std::path::Path::new("settings.json")).unwrap()
++        };
++        assert_eq!(
++            parse("{}").conflict_default,
++            crate::explorer::Choice::KeepBoth
++        );
++        assert_eq!(
++            parse(r#"{"conflict_default": "replace"}"#).conflict_default,
++            crate::explorer::Choice::Replace
++        );
++        assert_eq!(
++            parse(r#"{"conflict_default": "skip"}"#).conflict_default,
++            crate::explorer::Choice::Skip
++        );
++        assert_eq!(
++            parse(r#"{"conflict_default": "from-a-later-version"}"#).conflict_default,
++            crate::explorer::Choice::KeepBoth
++        );
++    }
++
+     /// Global search network locations: user-added plus, when auto is on, network drives and recent shares,
+     /// minus exclusions, without duplicates.
+     #[test]
+diff --git a/crates/app/src/settings/read.rs b/crates/app/src/settings/read.rs
+index 0d3a5784..941fbb8f 100644
+--- a/crates/app/src/settings/read.rs
++++ b/crates/app/src/settings/read.rs
+@@ -243,7 +243,7 @@ settings! {
+     lenient:
+         tab_layout tab_strip_place new_tab last_tab density search_default theme dark_shade file_icons accent
+         tint material copy_path_style start_location sort_by folders default_view nav_scope
+-        language drag_default update_channel_choice group_by double_click_empty;
++        language drag_default conflict_default update_channel_choice group_by double_click_empty;
+     lists:
+         pinned favorite_groups favorite_files search_network search_network_excluded
+         search_skipped_drives search_excluded search_defaults_added_back net_places_removed
+diff --git a/crates/app/src/tests/conflicts.rs b/crates/app/src/tests/conflicts.rs
+index 6fefab7b..2e32422f 100644
+--- a/crates/app/src/tests/conflicts.rs
++++ b/crates/app/src/tests/conflicts.rs
+@@ -168,6 +168,77 @@ fn each_rows_choice_reaches_the_engine(cx: &mut TestAppContext) {
+     assert!(shell.unsettled.lock().is_empty());
+ }
+ 
++/// The default action for name conflicts preselects each row where it is allowed. Replace is
++/// offered for files, but not for a file against a folder, which keeps both; Enter on Continue
++/// then runs the choices the dialog opened with.
++#[gpui::test]
++#[cfg_attr(not(windows), ignore = "written with Windows paths")]
++fn the_conflict_default_replace_is_preselected_where_it_is_offered(cx: &mut TestAppContext) {
++    let fs = two_folders();
++    let shell = Arc::new(FakeShell::default());
++    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\src");
++    cx.update(|_, cx| {
++        crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
++            store.update(|settings| settings.conflict_default = Choice::Replace, cx);
++        });
++    });
++    wait_until(cx, &view, "load", loaded(r"C:\src"));
++    view.update(cx, |v, cx| {
++        v.run_transfer(everything(), PathBuf::from(r"C:\dst"), false, cx);
++    });
++    wait_until(cx, &view, "asks", |v| v.conflict_rows().is_some());
++    assert_eq!(
++        rows(&view, cx),
++        [
++            ("a.txt".to_owned(), true, Choice::Replace),
++            (r"Docs\sub\deep.txt".to_owned(), true, Choice::Replace),
++            ("Report".to_owned(), false, Choice::KeepBoth),
++        ],
++        "Replace where offered, Keep both where it isn't"
++    );
++
++    cx.simulate_keystrokes("enter");
++    wait_until(cx, &view, "runs", |v| v.running.count() == 0);
++    assert!(!asking(&view, cx));
++    let [op] = settled(&shell).try_into().unwrap();
++    assert!(
++        op.replaced
++            .iter()
++            .any(|seen| seen.path == PathBuf::from(r"C:\dst\a.txt")),
++        "the preselected Replace reached the copy engine"
++    );
++}
++
++/// Skip can be the default for every conflict, including one that can't be replaced.
++#[gpui::test]
++#[cfg_attr(not(windows), ignore = "written with Windows paths")]
++fn the_conflict_default_skip_is_preselected_for_every_conflict(cx: &mut TestAppContext) {
++    let fs = two_folders();
++    let shell = Arc::new(FakeShell::default());
++    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\src");
++    cx.update(|_, cx| {
++        crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
++            store.update(|settings| settings.conflict_default = Choice::Skip, cx);
++        });
++    });
++    wait_until(cx, &view, "load", loaded(r"C:\src"));
++    view.update(cx, |v, cx| {
++        v.run_transfer(everything(), PathBuf::from(r"C:\dst"), false, cx);
++    });
++    wait_until(cx, &view, "asks", |v| v.conflict_rows().is_some());
++    assert_eq!(
++        rows(&view, cx),
++        [
++            ("a.txt".to_owned(), true, Choice::Skip),
++            (r"Docs\sub\deep.txt".to_owned(), true, Choice::Skip),
++            ("Report".to_owned(), false, Choice::Skip),
++        ]
++    );
++    cx.simulate_keystrokes("escape");
++    wait_until(cx, &view, "cancelled", |v| v.running.count() == 0);
++    assert!(!asking(&view, cx));
++}
++
+ /// The buttons above the list set every row (Replace only where it is offered), and so do
+ /// Ctrl+1, 2, 3; Esc then cancels and nothing runs. A paste asks the same way.
+ #[gpui::test]
+diff --git a/crates/app/src/tests/settings_search.rs b/crates/app/src/tests/settings_search.rs
+index 8afff427..a30205c7 100644
+--- a/crates/app/src/tests/settings_search.rs
++++ b/crates/app/src/tests/settings_search.rs
+@@ -292,6 +292,7 @@ fn every_page_is_searched(cx: &mut TestAppContext) {
+                 "settings.drag_default",
+                 "settings.fast_copy",
+                 "settings.queue_same_drive",
++                "settings.conflict_default",
+                 "settings.verify_copies",
+                 "settings.fast_recycle",
+                 "settings.confirm_recycle",
+diff --git a/crates/app/src/workspace/settings_panel/files.rs b/crates/app/src/workspace/settings_panel/files.rs
+index 47cd3264..572100d7 100644
+--- a/crates/app/src/workspace/settings_panel/files.rs
++++ b/crates/app/src/workspace/settings_panel/files.rs
+@@ -15,6 +15,7 @@ use super::rows::{
+ };
+ use super::{Page, SettingsPanel};
+ use crate::assets::Icon;
++use crate::explorer::Choice;
+ use crate::explorer::drop_policy::DragDefault;
+ use crate::settings::{DoubleClickEmpty, NavScope, Settings, SettingsStore};
+ use crate::text_input::{InputEvent, TextInput};
+@@ -287,6 +288,31 @@ pub(super) fn drag_default(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyE
+     )
+ }
+ 
++/// What each conflict starts chosen as in the name conflict dialog.
++pub(super) fn conflict_default_options() -> [(Choice, Cow<'static, str>); 3] {
++    [
++        (Choice::KeepBoth, t!("conflict.keep_both")),
++        (Choice::Replace, t!("conflict.replace")),
++        (Choice::Skip, t!("conflict.skip")),
++    ]
++}
++
++/// The default action for every conflict when a copy or move asks how to settle its names.
++pub(super) fn conflict_default(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
++    card(
++        Icon::Warning,
++        t!("settings.conflict_default"),
++        None,
++        choice(
++            "conflict-default",
++            &conflict_default_options(),
++            p.s.conflict_default,
++            |st, v| st.conflict_default = v,
++            p.ui,
++        ),
++    )
++}
++
+ on_off_row!(
+     fast_copy,
+     Icon::Bolt,
+diff --git a/crates/app/src/workspace/settings_panel/registry.rs b/crates/app/src/workspace/settings_panel/registry.rs
+index 4a88fc81..209476be 100644
+--- a/crates/app/src/workspace/settings_panel/registry.rs
++++ b/crates/app/src/workspace/settings_panel/registry.rs
+@@ -1326,6 +1326,24 @@ pub(super) static ROWS: &[Row] = &[
+         files::queue_same_drive,
+     )
+     .holds(on_off!(queue_same_drive)),
++    Row::new(
++        (P::FileOps, G::Copy, 35),
++        "conflict-default",
++        "settings.conflict_default",
++        files::conflict_default,
++    )
++    .words(&[
++        "conflict",
++        "same name",
++        "name conflict",
++        "overwrite",
++        "replace",
++        "skip",
++    ])
++    .holds(plain!(conflict_default, |s| label_of(
++        &files::conflict_default_options(),
++        &s.conflict_default
++    ))),
+     Row::new(
+         (P::FileOps, G::Copy, 40),
+         "verify-copies",
