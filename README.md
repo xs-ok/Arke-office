@@ -9,10 +9,59 @@
 
 > 本项目是非官方修改版，基于 Koimsurai 的 Arke 0.15.2 修改，修改日期为 2026-12-29。它不是 Arke 官方项目，也不代表上游作者的认可或支持。
 
+## Arke 与 Listary 配合使用
+
+Arke 负责文件浏览、标签页、分栏和文件操作，Listary 负责快速搜索、启动文件，以及在 Windows 标准“打开”和“另存为”对话框中快速切换目录。两者配合有两条链路：
+
+1. **在 Arke 中呼出 Listary 菜单**：在文件列表或主页的空白处双击时，Arke 向 Listary 6 发送“显示弹出菜单”热键。弹出菜单本身由 Listary 提供。
+2. **在打开/另存为对话框中快速切换到 Arke 文件夹**：Listary 的 Arke 插件读取 Arke 当前打开的文件夹，并显示在 Quick Switch 列表中。点击该文件夹，或按 `Ctrl+G`，即可跳到 Arke 正在浏览的位置。双栏或多窗格时使用活动分栏的路径；主页、搜索结果和设置页面没有可提供的文件夹路径。
+
+插件只负责让 Listary 识别 Arke 的文件夹和窗口，不提供“显示弹出菜单”的接口；因此需要同时安装插件，并让 Arke 与 Listary 使用相同的弹出菜单热键。
+
+### 需要的软件和下载地址
+
+| 组件 | 推荐版本 | 下载地址 | 说明 |
+| --- | --- | --- | --- |
+| Listary | 6.3.5.94 稳定版 | [官方下载页](https://www.listary.com/download) · [下载 6.3.5.94 稳定版](https://www.listary.com/download-completion?version=stable) · [中文官网下载页](https://www.listary.net/download) | 官方页面当前“Download for Windows”为 v6.3.5.94。**不要选择 Listary V7 Beta**，Listary 7 不再加载第三方 `FileAppPlugin`。 |
+| Arke 插件 | wopermix 的 Arke Release，当前为 v0.1.1 | [插件仓库](https://github.com/wopermix/Listary.FileAppPlugin.Arke) · [最新 Release](https://github.com/wopermix/Listary.FileAppPlugin.Arke/releases/latest) · [单文件安装器 0.1.1](https://github.com/wopermix/Listary.FileAppPlugin.Arke/releases/download/v0.1.1/Arke-Listary-Setup-0.1.1.exe) · [手动安装 ZIP](https://github.com/wopermix/Listary.FileAppPlugin.Arke/releases/download/v0.1.1/Arke-Listary-Plugin-0.1.0.zip) | 插件由 wopermix 独立维护，非 Arke 或 Listary 官方组件。ZIP 内清单版本仍为 0.1.0，属于 v0.1.1 Release 的资产。 |
+
+还需要 .NET Framework 4.8（Windows 10 1903及更新的系统自带）和 Windows 10/11 x64。本项目不随安装包分发 Listary 或插件，请从以上官方或插件仓库链接单独下载。
+
+### 安装和启用插件
+
+1. 安装并启动 Listary 6.3.5.94 稳定版。安装插件前，从系统托盘菜单完全退出 Listary。
+2. 推荐运行单文件安装器 `Arke-Listary-Setup-0.1.1.exe`：它会处理插件文件并将 Listary 重新启动。Listary 位于 `C:\Program Files\Listary` 时，安装器可能需要管理员权限。
+3. 也可以手动安装：下载手动安装 ZIP，解压后确认其中的 `Arke` 文件夹包含 `ListaryPluginManifest.json` 和插件 DLL，然后将整个 `Arke` 文件夹放到 Listary 安装目录的 `FileAppPlugins` 下。默认路径为 `C:\Program Files\Listary\FileAppPlugins\Arke\ListaryPluginManifest.json`。
+4. 启动 Listary，打开“选项 → 集成”，勾选“Arke”。随后完全退出并重新启动 Listary，插件才会重新绑定。
+
+如果“选项 → 集成”中没有 Arke：检查清单文件是否位于 `FileAppPlugins\Arke\ListaryPluginManifest.json`、是否勾选并重启了 Listary，以及安装的确实是 Listary 6 而不是 Listary 7。手动复制文件后如果插件仍未加载，可检查文件是否被 Windows 标记为“来自其他计算机”并解除阻止。
+
+### 配置热键
+
+1. 在 Arke 打开“设置 → 浏览”，将“双击空白处”设为“Listary菜单”。
+2. 在同一行下方“Listary弹出菜单关联热键”配置框中录制热键；默认是 `Ctrl+Alt+M`。
+3. 在 Listary 的“选项 → 热键 → 显示弹出菜单”中设置同一个热键。
+
+两侧热键必须一致；在 Listary 中修改后，也要在 Arke 的配置框中重新录制。只有“双击空白处”选择“Listary菜单”时，Arke 才显示该热键配置框；改为其他行为时配置框隐藏，但已保存的热键仍保留。
+
+### 配合使用方式
+
+- **在 Arke 中呼出 Listary**：双击文件列表或主页的空白处，Listary 6 弹出搜索/启动菜单。卡片、最近文件、分组标题等交互元素不会被误判为空白。
+- **从其他程序切换到 Arke 当前文件夹**：在任意使用 Windows 标准打开/另存为对话框的程序中，打开 Listary 的 Quick Switch 列表，找到标记为“文件夹名 (Arke)”的条目，点击即可切换，或按 `Ctrl+G` 跳转。保存对话框和打开对话框都支持。
+- **切换前先让 Arke 打开目标文件夹**：插件读取 Arke 当前浏览的位置。双栏或多窗格时应先激活目标分栏；Arke 停留在主页、搜索结果或设置页时，Listary 无法提供一个可跳转的文件夹路径。
+
+### 常见问题
+
+- **弹出菜单能打开，但没有 Arke 文件夹条目**：检查插件是否已安装并启用、Listary 是否完全重启过，以及 Arke 是否正在浏览实际文件夹。
+- **Quick Switch 里有其他程序但没有 Arke**：确认“选项 → 集成”中 Arke 已勾选；Listary 7 不支持该第三方插件，请改用 Listary 6 稳定版。
+- **空白处双击没有弹出 Listary**：确认 Listary 6 正在运行，Arke 的“双击空白处”为“Listary菜单”，并且两侧热键一致。
+- **插件问题反馈**：插件是 wopermix 的独立 MIT 项目，相关问题请反馈到[插件仓库](https://github.com/wopermix/Listary.FileAppPlugin.Arke/issues)，不要当作 Arke 或 Listary 官方问题。
+
 ## 本项目修改
 
 ### Listary 集成与可配置热键
 
+- 完整的 Listary 配合方案、插件安装步骤和下载链接见上文“Arke 与 Listary 配合使用”。
 - 文件列表和主页的空白处双击可呼出 Listary 6 菜单；卡片、最近文件、分组标题等交互元素不会被误判为空白区域。
 - 只有把“双击空白处”设置为“Listary菜单”时，设置页才会显示“Listary弹出菜单关联热键”配置框；选择其他行为时隐藏。
 - 关联热键可以直接录制和显示，默认值为 `Ctrl+Alt+M`，发送时读取当前设置，不再使用固定热键。
@@ -60,11 +109,13 @@ cargo build --release -p arke-app --bin arke
 
 生成的可执行文件位于 `target\release\arke.exe`。
 
-运行测试：
+完整测试使用与项目CI一致的 `cargo-nextest`，每个测试在独立进程中运行：
 
 ```powershell
-cargo test --workspace --locked
+cargo nextest run --locked --workspace --profile ci
 ```
+
+如果本机尚未安装 `cargo-nextest`，可先执行 `cargo install cargo-nextest --locked`。单独调试某一个测试时仍可使用 `cargo test -p arke-app --lib <测试名>`；不要用普通的 `cargo test --workspace` 代替完整测试，部分界面测试共享进程级全局状态，会产生并发假失败。
 
 ## 许可证与上游
 
