@@ -593,7 +593,8 @@ fn the_search_panel_shows_the_scope_keys(cx: &mut TestAppContext) {
 }
 
 /// Ctrl+K goes straight to whole-computer search from anywhere, the cursor in the search box and
-/// the typed text kept (#44); Ctrl+Shift+F goes back to subfolders.
+/// the typed text kept (#44); Ctrl+Shift+F goes back to subfolders. A shortcut that changes the
+/// scope keeps the caret, so another term can be typed after the existing query.
 #[gpui::test]
 fn ctrl_k_searches_the_whole_computer(cx: &mut TestAppContext) {
     use crate::explorer::scope::Scope;
@@ -603,26 +604,85 @@ fn ctrl_k_searches_the_whole_computer(cx: &mut TestAppContext) {
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:	"));
     let in_box = in_search_box;
+    let input = view.update(cx, |v, _| v.filter_input_for_test());
     assert!(!in_box(cx));
     cx.simulate_keystrokes("ctrl-k");
     view.update(cx, |v, _| assert_eq!(v.scope(), Scope::Computer));
     assert!(in_box(cx), "the cursor is in the search box");
     cx.simulate_input("report");
     view.update(cx, |v, _| assert_eq!(v.query, "report"));
+    let end = "report".len();
+    assert_eq!(input.read_with(cx, |i, _| i.selection()), end..end);
     cx.simulate_keystrokes("ctrl-shift-f");
     view.update(cx, |v, _| {
         assert_eq!(v.scope(), Scope::Subfolders);
         assert_eq!(v.query, "report", "the text stays");
     });
+    assert_eq!(
+        input.read_with(cx, |i, _| i.selection()),
+        end..end,
+        "changing scope keeps the caret rather than selecting the query"
+    );
+    cx.simulate_input("x");
+    view.update(cx, |v, _| assert_eq!(v.query, "reportx"));
+    let end = "reportx".len();
     cx.simulate_keystrokes("ctrl-k");
     view.update(cx, |v, _| assert_eq!(v.scope(), Scope::Computer));
+    assert_eq!(input.read_with(cx, |i, _| i.selection()), end..end);
+    cx.simulate_input("y");
+    view.update(cx, |v, _| assert_eq!(v.query, "reportxy"));
+    let end = "reportxy".len();
     // Ctrl+F with the cursor already in the box goes back to this folder (#388).
     cx.simulate_keystrokes("ctrl-f");
     view.update(cx, |v, _| {
         assert_eq!(v.scope(), Scope::Here);
-        assert_eq!(v.query, "report", "the text stays");
+        assert_eq!(v.query, "reportxy", "the text stays");
     });
+    assert_eq!(
+        input.read_with(cx, |i, _| i.selection()),
+        end..end,
+        "Ctrl+F changing the scope keeps the caret"
+    );
+    cx.simulate_input("z");
+    view.update(cx, |v, _| assert_eq!(v.query, "reportxyz"));
+    let end = "reportxyz".len();
+    // The same shortcut in the scope already in use still selects all, for replacing the query.
+    cx.simulate_keystrokes("ctrl-f");
+    view.update(cx, |v, _| assert_eq!(v.query, "reportxyz"));
+    assert_eq!(input.read_with(cx, |i, _| i.selection()), 0..end);
     assert!(in_box(cx));
+}
+
+/// Alt+S switches between this folder and subfolders. When it changes the scope, the caret stays
+/// in the search box instead of the whole query being selected.
+#[gpui::test]
+fn switching_search_scope_with_alt_s_keeps_the_caret(cx: &mut TestAppContext) {
+    use crate::explorer::scope::Scope;
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\s", vec![file("a.txt", 1)]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\s");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\s"));
+    let input = view.update(cx, |v, _| v.filter_input_for_test());
+    cx.simulate_keystrokes("ctrl-k");
+    view.update(cx, |v, _| assert_eq!(v.scope(), Scope::Computer));
+    cx.simulate_input("report");
+    let end = "report".len();
+    cx.simulate_keystrokes("alt-s");
+    view.update(cx, |v, _| assert_eq!(v.scope(), Scope::Here));
+    assert_eq!(
+        input.read_with(cx, |i, _| i.selection()),
+        end..end,
+        "the scope change keeps the caret"
+    );
+    cx.simulate_input("x");
+    view.update(cx, |v, _| assert_eq!(v.query, "reportx"));
+    let end = "reportx".len();
+    cx.simulate_keystrokes("alt-s");
+    view.update(cx, |v, _| assert_eq!(v.scope(), Scope::Subfolders));
+    assert_eq!(input.read_with(cx, |i, _| i.selection()), end..end);
+    cx.simulate_input("y");
+    view.update(cx, |v, _| assert_eq!(v.query, "reportxy"));
 }
 
 /// #388: Ctrl+F from this PC or subfolders with the cursor in the box (and the scope strip open)

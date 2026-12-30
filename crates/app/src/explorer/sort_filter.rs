@@ -576,6 +576,10 @@ impl Explorer {
             .is_focused(window);
         if in_box && self.scope() != scope::Scope::Here {
             self.set_scope(scope::Scope::Here, cx);
+            // This shortcut changed the scope: keep the caret where it was instead of selecting
+            // everything, so another term can be typed after the existing query.
+            self.focus_filter_input_in(window, cx, false);
+            return;
         }
         self.enter_search_box(in_box, window, cx);
     }
@@ -618,8 +622,7 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.set_scope(scope::Scope::Subfolders, cx);
-        self.focus_filter_input(window, cx);
+        self.focus_search_scope(scope::Scope::Subfolders, window, cx);
     }
 
     pub(crate) fn focus_computer_search(
@@ -628,8 +631,7 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.set_scope(scope::Scope::Computer, cx);
-        self.focus_filter_input(window, cx);
+        self.focus_search_scope(scope::Scope::Computer, window, cx);
     }
 
     pub(super) fn toggle_search_mode(
@@ -643,13 +645,37 @@ impl Explorer {
         } else {
             scope::Scope::Here
         };
-        self.set_scope(next, cx);
-        self.focus_filter_input(window, cx);
+        self.focus_search_scope(next, window, cx);
+    }
+
+    /// Focus the search box on the scope a shortcut names. Switching scope keeps the text's
+    /// caret/selection (normally a caret at the end) so more can be typed; pressing a shortcut
+    /// for the scope already in use still selects all, so typing can replace the query.
+    fn focus_search_scope(
+        &mut self,
+        scope: scope::Scope,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let before = self.scope();
+        self.set_scope(scope, cx);
+        self.focus_filter_input_in(window, cx, self.scope() == before);
     }
 
     pub(super) fn focus_filter_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.focus_filter_input_in(window, cx, true);
+    }
+
+    fn focus_filter_input_in(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        select_all: bool,
+    ) {
         self.panel.dismissed = false;
-        self.filter_input.update(cx, TextInput::select_all_text);
+        if select_all {
+            self.filter_input.update(cx, TextInput::select_all_text);
+        }
         let focus = self.filter_input.read(cx).focus_handle(cx);
         window.focus(&focus, cx);
         cx.notify();
