@@ -24,6 +24,9 @@
 //! - System icons: 1 background thread (COM STA), only for `.exe`, `.lnk`, `.ico`, and folders'
 //!   custom icons from their `desktop.ini` (#274); the same read tells Windows' own folders
 //!   (Desktop, Downloads...) apart, which get Arke's icons for them (#915).
+//! - In the system icons mode, ordinary local folders in the icons view also ask Windows for its
+//!   folder thumbnail (the folder icon with its contents), cached by the folder's modified time.
+//!   An empty folder or a failed read keeps the plain system folder icon.
 //! - Type icons, one per extension (no file read): Windows' for types Arke has no icon for, and
 //!   the default app's icon that Arke's own type icons wear in a corner (#280,
 //!   [`MediaKey::app_badge`]). On the same thread as the system icons.
@@ -140,6 +143,10 @@ pub(crate) enum MediaKind {
     /// icons view draws between the folder icon's back and its front (#324). Made from one read of
     /// the folder's listing and the pictures' own thumbnails.
     FolderPictures,
+    /// The Windows folder thumbnail of an ordinary local folder, with system icons on: the folder
+    /// icon showing its contents. Cached by the folder's modified time; an empty folder or a
+    /// failed read falls back to the plain system folder icon.
+    FolderThumbnail,
     /// The small picture a phone has of one of its photos or videos (#1009).
     Device,
     /// The icon of the app that opens a type by default, which Arke's own type icons wear in a
@@ -169,6 +176,7 @@ impl MediaKind {
                 | Self::Video
                 | Self::Pdf
                 | Self::FolderPictures
+                | Self::FolderThumbnail
                 | Self::Device
                 | Self::Preview
                 | Self::Cloud
@@ -254,6 +262,10 @@ type FileVersion = (PathBuf, Option<SystemTime>, u64);
 /// registered but made none for this file) this run: they get their type's icon instead, and
 /// aren't read again until they change.
 static NO_PREVIEW: LazyLock<Mutex<Files>> = LazyLock::new(|| Mutex::new(Files::new(FILES_KEPT)));
+/// Folders whose Windows folder thumbnail was empty or couldn't be read at their current modified
+/// time: the icons view keeps the plain system folder icon and doesn't ask again until they change.
+static NO_FOLDER_THUMBNAIL: LazyLock<Mutex<Files>> =
+    LazyLock::new(|| Mutex::new(Files::new(FILES_KEPT)));
 /// The files looked at last, so a long session over many folders doesn't grow it for good.
 type Files = Recent<FileVersion, ()>;
 /// Files remembered in one [`Recent`]: many screens of them.
@@ -265,6 +277,14 @@ fn has_no_preview(path: &Path, entry: &Entry) -> bool {
 
 fn remember_no_preview(key: &MediaKey) {
     remember(&mut NO_PREVIEW.lock(), key);
+}
+
+fn has_no_folder_thumbnail(path: &Path, entry: &Entry) -> bool {
+    remembered(&NO_FOLDER_THUMBNAIL, path, entry)
+}
+
+fn remember_no_folder_thumbnail(key: &MediaKey) {
+    remember(&mut NO_FOLDER_THUMBNAIL.lock(), key);
 }
 
 fn remember(files: &mut Files, key: &MediaKey) {
@@ -549,6 +569,9 @@ const DEVICE_PX: u32 = 384;
 /// that videos may show in (#1001); 2 has the type of a file where there is no picture (#2185); 3
 /// has images only Windows decodes, where that type was shown (#2868).
 const FOLDER_PICTURES_LAYOUT: u64 = 3;
+/// Marker in the thumbnail cache key for a folder's Windows content thumbnail, kept apart from
+/// the folder's pictures so the two caches never share an image.
+const FOLDER_THUMBNAIL_LAYOUT: u64 = 1 << 62;
 
 /// Added to the size in the key of a picture that Windows' thumbnail providers made (not of a
 /// video or music: those have no transparency), above any real file size: up to 0.14.1 a see-through
@@ -754,6 +777,30 @@ impl MediaKey {
         })
     }
 
+    /// Key for the Windows folder thumbnail of the ordinary folder `entry` in `dir`, at `px` (the
+    /// physical icon size). The icons view asks for this only in the system icons mode. `None` for
+    /// a link or shortcut, an online-only cloud folder, a folder whose attributes let Windows read
+    /// a `desktop.ini` for its own icon, a folder with no modified time to key its cache by, and
+    /// one already found to have no folder thumbnail at this modified time.
+    pub(crate) fn folder_thumbnail(dir: &Path, entry: &Entry, px: u32) -> Option<Self> {
+        let modified = entry.modified?;
+        if entry.kind != arke_core::EntryKind::Dir
+            || entry.is_cloud_placeholder()
+            || crate::localized::may_have_name(entry.attributes)
+            || px == 0
+        {
+            return None;
+        }
+        let path = dir.join(&*entry.name);
+        (!has_no_folder_thumbnail(&path, entry)).then_some(Self {
+            path,
+            modified: Some(modified),
+            size: 0,
+            kind: MediaKind::FolderThumbnail,
+            px,
+        })
+    }
+
     /// Key for the custom icon of the folder at `path`, as a favorite shows it (`px`: the
     /// physical size it is drawn at). Not knowing the folder's attributes, the loader checks them.
     pub(crate) fn favorite_icon(path: PathBuf, px: u32) -> Self {
@@ -899,6 +946,7 @@ impl MediaKey {
                 // A folder's pictures are kept by the layout of their prints too, so a new one
                 // doesn't show a picture kept on disk in the old one.
                 MediaKind::FolderPictures => FOLDER_PICTURES_LAYOUT,
+                MediaKind::FolderThumbnail => FOLDER_THUMBNAIL_LAYOUT,
                 MediaKind::Video if !is_clip(&self.path) => self.size | PROVIDER_PICTURE,
                 _ => self.size,
             },
@@ -1856,16 +1904,23 @@ impl MediaStore {
             let tx = tx.clone();
             // Two at a time, and only the folders on screen and a page around them: the queue
             // forgets the rest when a view scrolls on, so a folder of thousands of subfolders is
-            // never read all at once. One that holds nothing to show is remembered (until it
+            // never read all at once. The same loader asks Windows for a system folder's content
+            // thumbnail in the icons view. One that holds nothing to show is remembered (until it
             // changes) and keeps the plain folder icon, which is what it shows until then.
             let svg = cx.svg_renderer();
             Loader::new("folder-pictures", 2, move |key: &MediaKey| {
                 let thumb = thumb_cache().load(&key.thumb_key(), || {
                     let (fs, shell) = (fs.as_ref(), shell.as_ref());
-                    folder_pictures(fs, shell, &svg, &turns, &key.path, key.px)
+                    match key.kind {
+                        MediaKind::FolderThumbnail => shell.folder_thumbnail(&key.path, key.px.max(1)),
+                        _ => folder_pictures(fs, shell, &svg, &turns, &key.path, key.px),
+                    }
                 });
                 if thumb.is_none() {
-                    remember_no_preview(key);
+                    match key.kind {
+                        MediaKind::FolderThumbnail => remember_no_folder_thumbnail(key),
+                        _ => remember_no_preview(key),
+                    }
                 }
                 let _ = tx.send(MediaEvent::Loaded(key.clone(), thumb));
             })
@@ -1956,7 +2011,9 @@ impl MediaStore {
                     MediaKind::Video => self.videos.acknowledge(&key),
                     MediaKind::Cloud => self.clouds.acknowledge(&key),
                     MediaKind::Pdf => self.pdfs.acknowledge(&key),
-                    MediaKind::FolderPictures => self.folder_pictures.acknowledge(&key),
+                    MediaKind::FolderPictures | MediaKind::FolderThumbnail => {
+                        self.folder_pictures.acknowledge(&key);
+                    }
                     MediaKind::Device => self.devices.acknowledge(&key),
                 }
                 if key.kind == MediaKind::FolderIcon {
@@ -1987,6 +2044,7 @@ impl MediaStore {
                     MediaKind::Cloud => self.clouds.acknowledge(&key),
                     // A read let go because the thumbnail was no longer wanted.
                     MediaKind::Thumbnail | MediaKind::Preview => self.thumbs.acknowledge(&key),
+                    MediaKind::FolderThumbnail => self.folder_pictures.acknowledge(&key),
                     _ => self.videos.acknowledge(&key),
                 }
                 // Asked again when the next frame ends.
@@ -2718,7 +2776,7 @@ impl MediaStore {
                 MediaKind::Video => videos.push(key.clone()),
                 MediaKind::Cloud => clouds.push(key.clone()),
                 MediaKind::Pdf => pdfs.push(key.clone()),
-                MediaKind::FolderPictures => folders.push(key.clone()),
+                MediaKind::FolderPictures | MediaKind::FolderThumbnail => folders.push(key.clone()),
                 MediaKind::Device => devices.push(key.clone()),
             }
         }
@@ -3089,6 +3147,68 @@ mod folder_picture_tests {
         remember_no_preview(&before);
         assert!(at(1, 96).is_none(), "found to hold none: not read again");
         assert!(at(2, 96).is_some(), "until it changes");
+    }
+}
+
+#[cfg(test)]
+mod folder_thumbnail_tests {
+    use super::{MediaKey, MediaKind, remember_no_folder_thumbnail};
+    use arke_core::{Entry, EntryKind};
+    use std::path::{Path, PathBuf};
+    use std::time::{Duration, SystemTime};
+
+    fn folder(kind: EntryKind, attributes: u32, secs: Option<u64>) -> Entry {
+        let modified = secs.map(|secs| SystemTime::UNIX_EPOCH + Duration::from_secs(secs));
+        Entry::new("Trip", kind, 0, modified, attributes)
+    }
+
+    #[test]
+    fn only_plain_folders_with_a_modified_time_get_a_folder_thumbnail_key() {
+        let dir = Path::new(r"C:\album");
+        let key = |entry: &Entry| MediaKey::folder_thumbnail(dir, entry, 96);
+        let plain = key(&folder(EntryKind::Dir, 0x10, Some(1))).expect("a plain folder");
+        assert_eq!(plain.kind, MediaKind::FolderThumbnail);
+        assert_eq!(
+            plain.path,
+            [r"C:\album", "Trip"].iter().collect::<PathBuf>()
+        );
+        assert_eq!(plain.px, 96);
+        // A custom icon of its own (read-only or system: Windows reads its desktop.ini).
+        assert!(key(&folder(EntryKind::Dir, 0x11, Some(1))).is_none());
+        assert!(key(&folder(EntryKind::Dir, 0x14, Some(1))).is_none());
+        // Online-only cloud folder: reading it would download.
+        assert!(key(&folder(EntryKind::Dir, 0x40_0010, Some(1))).is_none());
+        // A link may lead to a network share, and a shortcut is not an ordinary folder.
+        assert!(key(&folder(EntryKind::Link { is_dir: true }, 0, Some(1))).is_none());
+        assert!(key(&folder(EntryKind::File, 0, Some(1))).is_none());
+        // Without a modified time there is nothing to invalidate the cache by.
+        assert!(key(&folder(EntryKind::Dir, 0x10, None)).is_none());
+    }
+
+    #[test]
+    fn a_changed_folder_gets_a_new_key_and_an_empty_one_is_remembered_until_then() {
+        let dir = Path::new(r"C:\album-key");
+        let key = |secs, px| {
+            MediaKey::folder_thumbnail(dir, &folder(EntryKind::Dir, 0x10, Some(secs)), px)
+        };
+        let before = key(1, 96).expect("a key");
+        assert_ne!(
+            before,
+            key(2, 96).expect("a key"),
+            "a new modified time is another thumbnail"
+        );
+        assert_ne!(
+            before,
+            key(1, 128).expect("a key"),
+            "and so is another icon size"
+        );
+
+        remember_no_folder_thumbnail(&before);
+        assert!(
+            key(1, 96).is_none(),
+            "found empty: not asked again until it changes"
+        );
+        assert!(key(2, 96).is_some(), "until it changes");
     }
 }
 

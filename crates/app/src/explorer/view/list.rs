@@ -670,6 +670,10 @@ impl Explorer {
         let folder_px = thumb_px
             .filter(|_| self.icons.size >= crate::explorer::IconSize::MEDIUM)
             .filter(|_| self.media_is_local(&dir, cx));
+        // With the system's icons, ordinary folders also show Windows' own content folder icon in
+        // the icons view. The same medium-or-larger and local-disk gate as the folder pictures
+        // keeps small icons and network shares from being read.
+        let folder_thumbnails = folder_px.is_some() && crate::system_look::is_on();
         // Known folders (Desktop, Downloads...) show their own icon instead (#915). Those found by
         // their desktop.ini are marked folders, which show none anyway.
         let known = folder_px.map(|_| KnownHere::new(&dir, &self.known));
@@ -701,6 +705,12 @@ impl Explorer {
                     folder_px
                         .filter(|_| known.as_ref().is_none_or(|here| here.of(e).is_none()))
                         .and_then(|px| MediaKey::folder_pictures(&dir, e, px))
+                        .or_else(|| {
+                            (folder_thumbnails
+                                && known.as_ref().is_none_or(|here| here.of(e).is_none()))
+                            .then(|| MediaKey::folder_thumbnail(&dir, e, icon_px))
+                            .flatten()
+                        })
                         .or_else(|| MediaKey::sized(&dir, e, thumb_px))
                 } else {
                     MediaKey::unread(&dir, e, thumb_px.is_some())

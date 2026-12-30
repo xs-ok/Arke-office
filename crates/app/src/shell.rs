@@ -1657,6 +1657,13 @@ pub(crate) trait Shell: Send + Sync + 'static {
         self.file_icon(path, size)
     }
 
+    /// The Windows thumbnail of the ordinary folder at `path`, showing its contents as a folder
+    /// icon, about `size` physical pixels wide. `None` for an empty folder, one Windows has no
+    /// thumbnail for, or one not on a local disk. Background thread; reads the folder.
+    fn folder_thumbnail(&self, _path: &Path, _size: u32) -> Option<arke_core::thumbs::Thumbnail> {
+        None
+    }
+
     /// The icon Windows has for files of type `ext` (lowercase, no dot) from the program
     /// registered for it; `None` when none is registered (the theme icon stays). Reads no file.
     /// `px` is the physical size it will be drawn at (the system's own frame for it is used when

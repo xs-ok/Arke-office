@@ -1545,6 +1545,26 @@ fn network_thumbnails_on(cx: &mut VisualTestContext) {
     set_network_thumbnails(cx, true);
 }
 
+/// Sets Settings › Appearance › File icons to the system's or Arke's own.
+fn set_system_icons(cx: &mut VisualTestContext, on: bool) {
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| {
+                    st.file_icons = if on {
+                        crate::settings::FileIcons::System
+                    } else {
+                        crate::settings::FileIcons::Arke
+                    };
+                },
+                cx,
+            );
+        });
+        // The bare Explorer test host has no Workspace to apply the look setting after it changes.
+        crate::system_look::set(on, cx);
+    });
+}
+
 /// The thumbnails of pictures made so far.
 fn thumbnails_made(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> usize {
     loaded_media(view, cx)
@@ -1892,6 +1912,214 @@ fn folders_show_the_pictures_they_hold(cx: &mut TestAppContext) {
     assert!(!cached(r"C:\album324\Trip\z.png"), "only two are made");
     assert!(cached(r"C:\album324\Tune\Folder.png") && cached(r"C:\album324\Tune\a.png"));
     assert!(!cached(r"C:\album324\Tune\b.png"));
+}
+
+/// In the system icons mode, the icons view asks Windows for the folder thumbnail of ordinary
+/// local folders: a plain folder shows its content folder icon, an empty folder keeps the ordinary
+/// system folder icon, and custom-icon, online-only, linked and shortcut items are never asked.
+/// A list view asks for none.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn system_folder_thumbnails_are_asked_only_for_plain_folders_in_the_icons_view(
+    cx: &mut TestAppContext,
+) {
+    let fs = FakeFs::new();
+    let modified = SystemTime::UNIX_EPOCH + Duration::from_secs(1);
+    let folder = |name, attributes| Entry::new(name, EntryKind::Dir, 0, Some(modified), attributes);
+    fs.insert_dir(
+        r"C:\iconfolders",
+        vec![
+            folder("plain", 0x10),
+            folder("empty", 0x10),
+            folder("custom", 0x11),
+            folder("cloud", 0x40_0010),
+            Entry::new(
+                "link",
+                EntryKind::Link { is_dir: true },
+                0,
+                Some(modified),
+                0,
+            ),
+            file("shortcut.lnk", 1),
+        ],
+    );
+    for name in ["plain", "empty", "custom", "cloud"] {
+        fs.insert_dir(format!(r"C:\iconfolders\{name}"), Vec::new());
+    }
+    let plain = PathBuf::from(r"C:\iconfolders\plain");
+    let empty = PathBuf::from(r"C:\iconfolders\empty");
+    let shell = Arc::new(FakeShell::default());
+    shell.folder_thumbnail_ok.lock().push(plain.clone());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\iconfolders");
+    wait_until(cx, &view, "load", loaded(r"C:\iconfolders"));
+
+    // Arke's own icons keep their folder pictures and ask Windows for no folder thumbnail.
+    cx.simulate_keystrokes("ctrl-shift-2");
+    draw_frames(cx, 20);
+    assert!(
+        shell.folder_thumbs.lock().is_empty(),
+        "Arke's own folder icons"
+    );
+
+    set_system_icons(cx, true);
+    draw_until(cx, "the ordinary folders' thumbnails", |_| {
+        let asked = shell.folder_thumbs.lock();
+        asked.contains(&plain) && asked.contains(&empty)
+    });
+    draw_frames(cx, 30);
+    let mut asked = shell.folder_thumbs.lock().clone();
+    asked.sort();
+    let mut expected = vec![empty.clone(), plain.clone()];
+    expected.sort();
+    assert_eq!(
+        asked, expected,
+        "only ordinary folders; never a custom icon, cloud folder, link or shortcut"
+    );
+    draw_until(cx, "the plain folder's thumbnail", |cx| {
+        loaded_media(&view, cx).contains(&(plain.clone(), MediaKind::FolderThumbnail))
+    });
+    assert!(
+        !loaded_media(&view, cx).contains(&(empty.clone(), MediaKind::FolderThumbnail)),
+        "an empty folder keeps the ordinary system folder icon"
+    );
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while cx.debug_bounds("system-icon Folder").is_none() {
+        assert!(Instant::now() < deadline, "the plain system folder icon");
+        draw_frames(cx, 1);
+    }
+
+    // A list view asks for none, with the system's icons still on.
+    shell.folder_thumbs.lock().clear();
+    cx.simulate_keystrokes("ctrl-shift-6");
+    draw_frames(cx, 30);
+    assert!(
+        shell.folder_thumbs.lock().is_empty(),
+        "folder thumbnails are only asked for in the icons view"
+    );
+}
+
+/// Windows folder thumbnails follow the same gate as the folder pictures: "Show thumbnails" on
+/// and medium icons or larger.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn system_folder_thumbnails_follow_the_thumbnail_setting_and_icon_size(
+    cx: &mut TestAppContext,
+) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\gatesys", vec![picture_folder("Trip", 1)]);
+    fs.insert_dir(r"C:\gatesys\Trip", vec![file("a.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    shell
+        .folder_thumbnail_ok
+        .lock()
+        .push(PathBuf::from(r"C:\gatesys\Trip"));
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\gatesys");
+    wait_until(cx, &view, "load", loaded(r"C:\gatesys"));
+    set_system_icons(cx, true);
+    let thumbnails = |cx: &mut VisualTestContext, on: bool| {
+        cx.update(|_, cx| {
+            crate::settings::SettingsStore::global(cx)
+                .update(cx, |s, cx| s.update(|st| st.show_thumbnails = on, cx));
+        });
+    };
+
+    thumbnails(cx, false);
+    cx.simulate_keystrokes("ctrl-shift-2");
+    draw_frames(cx, 30);
+    assert!(
+        shell.folder_thumbs.lock().is_empty(),
+        "show thumbnails is off"
+    );
+
+    cx.simulate_keystrokes("ctrl-shift-4");
+    draw_frames(cx, 5);
+    thumbnails(cx, true);
+    draw_frames(cx, 30);
+    assert!(
+        shell.folder_thumbs.lock().is_empty(),
+        "small icons"
+    );
+
+    cx.simulate_keystrokes("ctrl-shift-3");
+    draw_until(cx, "medium icons ask for the folder's thumbnail", |_| {
+        !shell.folder_thumbs.lock().is_empty()
+    });
+}
+
+/// A folder whose modified time changes (a file was added or removed) gets a new thumbnail key
+/// and is asked for again; an unchanged folder is not.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_changed_folder_gets_its_system_folder_thumbnail(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    let folder = |secs| {
+        Entry::new(
+            "Trip",
+            EntryKind::Dir,
+            0,
+            Some(SystemTime::UNIX_EPOCH + Duration::from_secs(secs)),
+            0x10,
+        )
+    };
+    fs.insert_dir(r"C:\change-sys", vec![folder(1)]);
+    fs.insert_dir(r"C:\change-sys\Trip", vec![file("a.txt", 1)]);
+    let trip = PathBuf::from(r"C:\change-sys\Trip");
+    let shell = Arc::new(FakeShell::default());
+    shell.folder_thumbnail_ok.lock().push(trip.clone());
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\change-sys");
+    wait_until(cx, &view, "load", loaded(r"C:\change-sys"));
+    set_system_icons(cx, true);
+    cx.simulate_keystrokes("ctrl-shift-2");
+    let asked = |shell: &Arc<FakeShell>| {
+        shell
+            .folder_thumbs
+            .lock()
+            .iter()
+            .filter(|path| *path == &trip)
+            .count()
+    };
+    draw_until(cx, "the first folder thumbnail", |_| asked(&shell) == 1);
+    draw_frames(cx, 20);
+    assert_eq!(
+        asked(&shell),
+        1,
+        "the unchanged folder is not read again"
+    );
+
+    fs.insert_dir(
+        r"C:\change-sys\Trip",
+        vec![file("a.txt", 1), file("b.txt", 1)],
+    );
+    fs.add_entry(Path::new(r"C:\change-sys"), folder(2));
+    fs.emit_changed(Path::new(r"C:\change-sys"), &["Trip"]);
+    draw_until(cx, "the changed folder's thumbnail", |_| {
+        asked(&shell) == 2
+    });
+}
+
+/// A network folder is never read for a Windows folder thumbnail, even with thumbnails on network
+/// locations and the system's icons on.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn network_folders_keep_plain_icons_with_system_icons(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"D:\netsys", vec![picture_folder("Trip", 1)]);
+    fs.insert_dir(r"D:\netsys\Trip", vec![file("a.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    shell
+        .folder_thumbnail_ok
+        .lock()
+        .push(PathBuf::from(r"D:\netsys\Trip"));
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"D:\netsys");
+    wait_until(cx, &view, "load", loaded(r"D:\netsys"));
+    set_network_thumbnails(cx, true);
+    set_system_icons(cx, true);
+    cx.simulate_keystrokes("ctrl-shift-2");
+    draw_frames(cx, 30);
+    assert!(
+        shell.folder_thumbs.lock().is_empty(),
+        "a network folder keeps its plain system folder icon"
+    );
 }
 
 /// #1001: a folder of videos shows their frames on its icon, made by Windows like the grid's; a

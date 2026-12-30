@@ -392,6 +392,10 @@ struct FakeShell {
     /// Copies and moves count each item they were given as done, as Windows' engine does.
     counts_done: std::sync::atomic::AtomicBool,
     icons: Mutex<Vec<PathBuf>>,
+    /// Folders asked for their Windows folder thumbnail.
+    folder_thumbs: Mutex<Vec<PathBuf>>,
+    /// The folders whose Windows folder thumbnail the fake has; none for the rest.
+    folder_thumbnail_ok: Mutex<Vec<PathBuf>>,
     /// Extensions asked for their registered type icon. Only `dwg` has one (a CAD program's).
     type_icons: Mutex<Vec<String>>,
     /// The sizes those type icons were asked at, in the same order.
@@ -2667,6 +2671,23 @@ impl Shell for FakeShell {
             height: size,
             rgba: vec![255; (size * size * 4) as usize],
         })
+    }
+
+    fn folder_thumbnail(&self, path: &Path, size: u32) -> Option<arke_core::thumbs::Thumbnail> {
+        assert!(
+            !arke_core::fs::is_ui_thread(),
+            "folder_thumbnail called on the UI thread"
+        );
+        self.folder_thumbs.lock().push(path.to_path_buf());
+        self.folder_thumbnail_ok
+            .lock()
+            .iter()
+            .any(|ok| ok == path)
+            .then(|| arke_core::thumbs::Thumbnail {
+                width: size,
+                height: size,
+                rgba: vec![255; (size * size * 4) as usize],
+            })
     }
 
     fn type_icon(&self, ext: &str, px: u32) -> Option<arke_core::thumbs::Thumbnail> {

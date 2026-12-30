@@ -269,6 +269,19 @@ pub fn video_thumbnail_why(path: &Path, size: u32) -> Result<Thumbnail, String> 
     })
 }
 
+/// The Windows thumbnail of the folder `path`, showing its contents as a folder icon, fitted within
+/// `size`. `None` for an empty folder, one Windows has no thumbnail for, or a path not on a local
+/// disk. Reads the folder through its thumbnail provider (local disks only).
+pub fn folder_thumbnail(path: &Path, size: u32) -> Option<Thumbnail> {
+    if !is_local_disk(path) {
+        return None;
+    }
+    let mut error = None;
+    thumbnail_of(path, size, Reading::File, &mut error)
+        .ok()
+        .flatten()
+}
+
 /// The thumbnail of `path`, an online-only cloud file, fitted within `size`, without downloading it
 /// (#1317). With `cached_only` the one Windows' thumbnail cache already holds (File Explorer showed
 /// the file before): no thumbnail provider is run, so nothing is read from the file. Otherwise the

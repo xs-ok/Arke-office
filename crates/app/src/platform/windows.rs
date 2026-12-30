@@ -1975,6 +1975,11 @@ impl Shell for WinShell {
         crate::platform::windows::icons::file_icon_again(path, size)
     }
 
+    fn folder_thumbnail(&self, path: &Path, size: u32) -> Option<arke_core::thumbs::Thumbnail> {
+        debug_assert!(!arke_core::fs::is_ui_thread());
+        crate::platform::windows::icons::folder_thumbnail(path, size)
+    }
+
     fn type_icon(&self, ext: &str, px: u32) -> Option<arke_core::thumbs::Thumbnail> {
         debug_assert!(!arke_core::fs::is_ui_thread());
         crate::platform::windows::dragimage::registered_type_icon(ext, px)
