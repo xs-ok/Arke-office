@@ -8,9 +8,9 @@
 
 上游基线：`00edfa5389300ec144a1b2aa86dfda242087c554`，版本`0.15.2`。
 
-本次打包基线：`0d99e956`（`完善README中的Arke与Listary配合说明`）；最终提交以`git log -1`为准。
+本次打包基线：`90343c44`（`修复切换搜索范围后全选关键词的问题`）；正式发布标签：`v0.15.2`。
 
-本目录从本次提交起纳入Git版本库；此前它被`.gitignore`忽略，开发文档的增删改不会出现在`git status`中。
+本目录从`95486784`提交起纳入Git版本库；此前它被`.gitignore`忽略，开发文档的增删改不会出现在`git status`中。
 
 ## 一、仓库里有哪些定制改动
 
@@ -25,8 +25,8 @@
 | 更新日志恢复 | 已提交`fc2f132f` | 恢复`build.rs`需要的`CHANGELOG.md`、`CHANGELOG.zh-CN.md`、`CHANGELOG.zh-TW.md` |
 | 黄色品牌图标 | 已提交`47728e50` | 两份SVG改为Win11黄色主题，重新生成ICO、PNG、安装器向导图和Linux图标 |
 | 测试与打包修复 | 已提交`a4b4d010` | 适配独立“新建文件夹”的旧测试、单份README检查、CJK排序测试、Windows PDF尺寸 |
-| 中文多级路径搜索 | 本次提交 | `path_match.rs`统一拆分和目录链匹配；整机索引与子目录搜索均支持`/`、`\`、跨层目录、末段整棵子树匹配、精确/相似/拼音 |
-| 开发文档入库 | 本次提交 | 移除`Development Documentation`忽略规则，纳入文档、脚本、补丁、图标素材、快照和旧安装包 |
+| 中文多级路径搜索 | 已提交`95486784` | `path_match.rs`统一拆分和目录链匹配；整机索引与子目录搜索均支持`/`、`\`、跨层目录、末段整棵子树匹配、精确/相似/拼音 |
+| 开发文档入库 | 已提交`95486784` | 移除`Development Documentation`忽略规则，纳入文档、脚本、补丁、图标素材、快照和旧安装包 |
 
 当前最新提交以`git log -1`为准。后续新增提交、当前构建、最新桌面交付包、nextest完整测试流程和全部踩坑见[开发记录与踩坑总结.md](开发记录与踩坑总结.md)与[使用说明.md](使用说明.md)。本文件第二节的补丁和源码快照以及第四至七节的实现笔记保留早期迁移基线的历史范围，不包含`c19f90f9`之后新增的功能和修复。
 
@@ -75,7 +75,7 @@ git apply --check --whitespace=error-all 'D:\GitCode\Arke-office\Development Doc
 git apply --whitespace=error-all 'D:\GitCode\Arke-office\Development Documentation\Arke定制完整改动.patch'
 ```
 
-完整补丁包含`.gitignore`的本地规则；如果不需要忽略`Development Documentation`，可以应用后只还原`.gitignore`，不影响任何功能。该忽略规则已在本次提交移除，这里描述的是历史补丁中的状态。
+完整补丁包含`.gitignore`的本地规则；如果不需要忽略`Development Documentation`，可以应用后只还原`.gitignore`，不影响任何功能。该忽略规则已在`95486784`提交移除，这里描述的是历史补丁中的状态。
 
 ### 情况二：想按功能理解或分步移植
 
@@ -546,15 +546,16 @@ $env:ARKE_REQUIRE_ALL_LANGUAGES = '1'
 ## 十、路径与命令速查
 
 - 源码：`D:\GitCode\Arke-office`
-- 本次打包基线：`0d99e956`；当前提交以`git log -1`为准
+- 本次打包基线：`90343c44`；正式发布标签：`v0.15.2`；当前提交以`git log -1`为准
 - 上游基线：`00edfa5389300ec144a1b2aa86dfda242087c554`
 - 当前构建：`D:\GitCode\Arke-office\target\release\arke.exe`
-- 当前构建SHA-256：`8E2A2302DC875C853D59D2ECA7F3D4BFA356B933F941F58A3B91B4BABBB301C1`
-- 当前安装版：`%LOCALAPPDATA%\Programs\Arke\arke.exe`（打包脚本未自动替换；编写时仍为上一轮`4A1A20DE...`构建，最新安装包见下）
-- 桌面便携版：`C:\Users\admin\Desktop\Arke-0.15.2-Path-Search-Portable.exe`
-- 桌面安装版：`C:\Users\admin\Desktop\Arke-0.15.2-Path-Search-Setup.exe`
+- 当前构建SHA-256：`EF653C87F198637757BC44FEB528A56C04C8031A994C97671B8C780C7A370DF4`
+- 当前安装版：`%LOCALAPPDATA%\Programs\Arke\arke.exe`（打包脚本未自动替换；编写时仍为上一轮`Path-Search`构建，SHA-256为`8E2A2302...`，最新安装包见下）
+- 桌面便携版：`C:\Users\10286\Desktop\Arke-office-0.15.2-Portable.exe`
+- 桌面安装版：`C:\Users\10286\Desktop\Arke-office-0.15.2-Setup.exe`
+- GitHub Release：`https://github.com/xs-ok/Arke-office/releases/tag/v0.15.2`
 - 完整测试：`cargo nextest run --locked --workspace --profile ci`
-- `cargo-nextest.exe`：`C:\Users\admin\.cargo\bin\cargo-nextest.exe`
+- `cargo-nextest.exe`：`C:\Users\10286\.cargo\bin\cargo-nextest.exe`
 - 本轮踩坑与解决方案：[开发记录与踩坑总结.md](开发记录与踩坑总结.md)
 - 当前设置：`%APPDATA%\Arke\settings.json`
 - 最新设置导出：`E:\文档\自定义 Office 模板\软件配置、数据备份\Arke 设置 2026-12-29.json`

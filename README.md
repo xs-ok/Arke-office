@@ -5,9 +5,9 @@
 <p align="center"><b>基于 Arke 的 Windows 文件管理器修改版</b><br>
 面向中文办公场景和 Listary 工作流定制。</p>
 
-<p align="center"><a href="https://github.com/xs-ok/Arke-office"><b>GitHub 仓库</b></a> · <a href="#本项目修改">本项目修改</a> · <a href="#构建">构建</a> · <a href="#许可证与上游">许可证与上游</a></p>
+<p align="center"><a href="https://github.com/xs-ok/Arke-office"><b>GitHub 仓库</b></a> · <a href="#当前版本与获取"><b>下载</b></a> · <a href="#本项目修改">本项目修改</a> · <a href="#构建">构建</a> · <a href="#许可证与上游">许可证与上游</a></p>
 
-> 本项目是非官方修改版，基于 Koimsurai 的 Arke 0.15.2 修改，修改日期为 2026-12-29。它不是 Arke 官方项目，也不代表上游作者的认可或支持。
+> 本项目是非官方修改版，基于 Koimsurai 的 Arke 0.15.2 修改，修改日期为 2026-12-30。它不是 Arke 官方项目，也不代表上游作者的认可或支持。
 
 ## Arke 与 Listary 配合使用
 
@@ -59,6 +59,14 @@ Arke 负责文件浏览、标签页、分栏和文件操作，Listary 负责快�
 
 ## 本项目修改
 
+### 中文多级路径搜索与搜索体验
+
+- 搜索框中的 `/` 和 `\` 等价，中文输入法下无需切换即可输入路径分隔符。
+- 多级路径查询中，最后一段之前的所有片段只匹配目录名，支持跨层查找，但后一个目录必须位于前一个匹配目录的子树内；最后一段同时匹配目录名和文件名，并检查最后匹配目录的整个子树。
+- 仅目录名命中时只显示目录，不会自动带出其中名称不匹配的文件；目录及其子树中名称也命中的文件会一起显示。
+- 直接包含优先、相似结果按需展开、`'` 精确匹配和中文全拼/首字母/简繁拼音规则保持不变，过滤器行为不变。
+- 输入关键词后使用 `Ctrl+K`、`Ctrl+Shift+F`、`Alt+S` 切换搜索范围，或用 `Ctrl+F` 从其他范围切回当前文件夹时，不再全选已有查询；光标保持原位，便于继续追加关键词。快捷键没有改变范围时仍会全选，方便替换查询。
+
 ### Listary 集成与可配置热键
 
 - 完整的 Listary 配合方案、插件安装步骤和下载链接见上文“Arke 与 Listary 配合使用”。
@@ -96,8 +104,12 @@ Arke 负责文件浏览、标签页、分栏和文件操作，Listary 负责快�
 ## 当前版本与获取
 
 - 当前代码基于 Arke 0.15.2。
-- 本仓库目前没有发布 GitHub Releases，不能把上游 Arke 的下载链接当作本项目构建。
-- 需要使用时，请从当前仓库源码构建，或使用维护者单独提供的安装版和便携版。
+- 最新发布：[Arke-office 0.15.2](https://github.com/xs-ok/Arke-office/releases/tag/v0.15.2)。Release 说明列出了本项目相对上游的主要修改。
+- 安装版：[Arke-office-0.15.2-Setup.exe](https://github.com/xs-ok/Arke-office/releases/download/v0.15.2/Arke-office-0.15.2-Setup.exe)
+- 便携版：[Arke-office-0.15.2-Portable.exe](https://github.com/xs-ok/Arke-office/releases/download/v0.15.2/Arke-office-0.15.2-Portable.exe)
+- SHA-256 校验文件：[SHA256SUMS-0.15.2.txt](https://github.com/xs-ok/Arke-office/releases/download/v0.15.2/SHA256SUMS-0.15.2.txt)
+- 安装版 SHA-256：`DEA4FCB7C4BBAD14B75C3CDA482A5CAE8E13C8C29180CEFCF5A24921BE45D92E`
+- 便携版 SHA-256：`EF653C87F198637757BC44FEB528A56C04C8031A994C97671B8C780C7A370DF4`
 
 ## 构建
 

@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param(
-    [string]$Tag = 'Path-Search',
+    [string]$Tag = '',
     [switch]$PreflightOnly
 )
 
@@ -92,18 +92,24 @@ try {
     }
 
     $Tag = $Tag.Trim()
-    if ([string]::IsNullOrWhiteSpace($Tag)) {
-        throw '包标识不能为空'
-    }
-    if ($Tag -notmatch '^[0-9A-Za-z][0-9A-Za-z._-]*$') {
+    $isRelease = [string]::IsNullOrWhiteSpace($Tag)
+    if (-not $isRelease -and $Tag -notmatch '^[0-9A-Za-z][0-9A-Za-z._-]*$') {
         throw ("包标识只能包含字母、数字、点、下划线和连字符，且必须以字母或数字开头：" + $Tag)
     }
 
-    $portableName = "Arke-$version-$Tag-Portable.exe"
-    $setupName = "Arke-$version-$Tag-Setup.exe"
-    $checksumName = "SHA256SUMS-$version-$Tag.txt"
+    if ($isRelease) {
+        $baseName = "Arke-office-$version"
+        $checksumName = "SHA256SUMS-$version.txt"
+        $tagLabel = 'Arke-office（默认发布名）'
+    } else {
+        $baseName = "Arke-$version-$Tag"
+        $checksumName = "SHA256SUMS-$version-$Tag.txt"
+        $tagLabel = $Tag
+    }
+    $portableName = "$baseName-Portable.exe"
+    $setupName = "$baseName-Setup.exe"
     Write-Host ("版本：" + $version)
-    Write-Host ("包标识：" + $Tag)
+    Write-Host ("包标识：" + $tagLabel)
     Write-Host ("便携版目标：" + (Join-Path $dist $portableName))
     Write-Host ("安装版目标：" + (Join-Path $dist $setupName))
 
