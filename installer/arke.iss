@@ -429,6 +429,21 @@ begin
   Result := WizardSilent and HasParam('/LAUNCH') and HasParam('/BACKGROUND');
 end;
 
+{ TNewCheckListBox measures its check box with the unscaled 13 px bitmap, while Windows paints it
+  at the monitor's DPI. Give the task and run lists the extra left offset the scaled glyph needs so
+  their check boxes are not clipped above 100% DPI. }
+procedure InitializeWizard;
+var
+  ExtraLeft: Integer;
+begin
+  ExtraLeft := ScaleX(13) - 13;
+  if ExtraLeft > 0 then
+  begin
+    WizardForm.TasksList.Offset := WizardForm.TasksList.Offset + ExtraLeft;
+    WizardForm.RunList.Offset := WizardForm.RunList.Offset + ExtraLeft;
+  end;
+end;
+
 { Without the Ready page, the page before it starts the install: say so on its button. }
 procedure CurPageChanged(CurPageID: Integer);
 begin
