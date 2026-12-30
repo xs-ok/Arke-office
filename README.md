@@ -59,6 +59,13 @@ Arke 负责文件浏览、标签页、分栏和文件操作，Listary 负责快�
 
 ## 本项目修改
 
+### 系统图标与文件夹缩略图
+
+- 在“设置 → 外观 → 文件图标”选择“系统图标”后，图标视图会为普通本地文件夹显示 Windows 带内容的文件夹图标。
+- 该效果遵循现有缩略图门控：开启“显示缩略图”且图标为中等及以上时生效；列表视图不额外读取文件夹。
+- 空文件夹或 Windows 读取失败时回退为普通系统文件夹图标；文件夹缩略图按修改时间缓存，新增或删除文件后会重新读取。
+- 网络位置、云端占位文件夹、带自定义 `desktop.ini` 图标的文件夹、符号链接和快捷方式不会发起该请求。
+
 ### 中文多级路径搜索与搜索体验
 
 - 搜索框中的 `/` 和 `\` 等价，中文输入法下无需切换即可输入路径分隔符。
@@ -92,6 +99,10 @@ Arke 负责文件浏览、标签页、分栏和文件操作，Listary 负责快�
 - 该项目与“新建”子菜单分开管理，可在“设置 → 右键菜单 → 自定义菜单顺序”中拖动或隐藏。
 - 隐藏一级“新建文件夹”不会改变“新建”子菜单；其中仍保留“文件夹(F) Ctrl+Shift+N”、快捷方式和其他文件类型的入口。
 
+### 安装器高 DPI 适配
+
+- 修复高 DPI 显示缩放下，安装程序任务列表和完成页运行列表复选框被裁切的问题。
+
 ### 中文界面优先
 
 - 本版本的人工维护重点是简体中文界面文案；新增设置项和项目说明以简体中文为准。
@@ -108,8 +119,8 @@ Arke 负责文件浏览、标签页、分栏和文件操作，Listary 负责快�
 - 安装版：[Arke-office-0.15.2-Setup.exe](https://github.com/xs-ok/Arke-office/releases/download/v0.15.2/Arke-office-0.15.2-Setup.exe)
 - 便携版：[Arke-office-0.15.2-Portable.exe](https://github.com/xs-ok/Arke-office/releases/download/v0.15.2/Arke-office-0.15.2-Portable.exe)
 - SHA-256 校验文件：[SHA256SUMS-0.15.2.txt](https://github.com/xs-ok/Arke-office/releases/download/v0.15.2/SHA256SUMS-0.15.2.txt)
-- 安装版 SHA-256：`DEA4FCB7C4BBAD14B75C3CDA482A5CAE8E13C8C29180CEFCF5A24921BE45D92E`
-- 便携版 SHA-256：`EF653C87F198637757BC44FEB528A56C04C8031A994C97671B8C780C7A370DF4`
+- 安装版 SHA-256：`A8E3D1FF0AA4927F55CF507C0A8479CB4D499A9314ED71F7E10921223B7C8372`
+- 便携版 SHA-256：`704E2B75BB22EBCCE599820EC56326CBBA6200C5C3F128AE9A683F1300D7B6E8`
 
 ## 构建
 

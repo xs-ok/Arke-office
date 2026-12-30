@@ -2,13 +2,13 @@
 
 更新日期：2026-12-30
 
-文件名沿用最早的`Arke-Listary集成改造总结.md`。内容保留Listary空白双击及可配置弹出菜单热键、状态图标方案B、同名文件默认处理方式的实现笔记；后续独立“新建文件夹”、关于页/中文README、黄色图标、nextest测试、中文多级路径搜索和打包修复见[开发记录与踩坑总结.md](开发记录与踩坑总结.md)、[中文多级路径搜索修复总结.md](中文多级路径搜索修复总结.md)。当前操作入口和最新包见[使用说明.md](使用说明.md)。
+文件名沿用最早的`Arke-Listary集成改造总结.md`。内容保留Listary空白双击及可配置弹出菜单热键、状态图标方案B、同名文件默认处理方式的实现笔记；后续独立“新建文件夹”、关于页/中文README、黄色图标、nextest测试、中文多级路径搜索、系统图标文件夹缩略图、高DPI安装器修复和打包修复见[开发记录与踩坑总结.md](开发记录与踩坑总结.md)、[中文多级路径搜索修复总结.md](中文多级路径搜索修复总结.md)。当前操作入口和最新包见[使用说明.md](使用说明.md)。
 
 仓库：`D:\GitCode\Arke-office`
 
 上游基线：`00edfa5389300ec144a1b2aa86dfda242087c554`，版本`0.15.2`。
 
-本次打包基线：`90343c44`（`修复切换搜索范围后全选关键词的问题`）；正式发布标签：`v0.15.2`。
+本次打包基线：`b2f255d3`（`放宽文件监听测试在全量并发下的重试`）；正式发布标签：`v0.15.2`。
 
 本目录从`95486784`提交起纳入Git版本库；此前它被`.gitignore`忽略，开发文档的增删改不会出现在`git status`中。
 
@@ -546,11 +546,11 @@ $env:ARKE_REQUIRE_ALL_LANGUAGES = '1'
 ## 十、路径与命令速查
 
 - 源码：`D:\GitCode\Arke-office`
-- 本次打包基线：`90343c44`；正式发布标签：`v0.15.2`；当前提交以`git log -1`为准
+- 本次打包基线：`b2f255d3`；正式发布标签：`v0.15.2`；当前提交以`git log -1`为准
 - 上游基线：`00edfa5389300ec144a1b2aa86dfda242087c554`
 - 当前构建：`D:\GitCode\Arke-office\target\release\arke.exe`
-- 当前构建SHA-256：`EF653C87F198637757BC44FEB528A56C04C8031A994C97671B8C780C7A370DF4`
-- 当前安装版：`%LOCALAPPDATA%\Programs\Arke\arke.exe`（打包脚本未自动替换；编写时仍为上一轮`Path-Search`构建，SHA-256为`8E2A2302...`，最新安装包见下）
+- 当前构建SHA-256：`704E2B75BB22EBCCE599820EC56326CBBA6200C5C3F128AE9A683F1300D7B6E8`
+- 当前安装版：`%LOCALAPPDATA%\Programs\Arke\arke.exe`（打包脚本未自动替换；编写时仍为`90343c44`构建，SHA-256为`EF653C87...`，最新安装包见下）
 - 桌面便携版：`C:\Users\10286\Desktop\Arke-office-0.15.2-Portable.exe`
 - 桌面安装版：`C:\Users\10286\Desktop\Arke-office-0.15.2-Setup.exe`
 - GitHub Release：`https://github.com/xs-ok/Arke-office/releases/tag/v0.15.2`
