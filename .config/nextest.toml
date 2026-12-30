@@ -47,6 +47,12 @@ slow-timeout = { period = "30s", terminate-after = 3 }
 filter = 'test(/^tests::/)'
 retries = 3
 
+# The real file-watch notification for a newly written file can arrive late when the whole suite is
+# busy with disk work; the test waits a few seconds for it.
+[[profile.ci.overrides]]
+filter = 'test(a_file_shredded_by_its_short_path_asks_for_a_relist)'
+retries = 4
+
 # Builds and deletes a folder hundreds of levels deep with `\?\` paths; each level costs more than
 # the last, so it is slow when the whole suite runs at once.
 [[profile.default.overrides]]
