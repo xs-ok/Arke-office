@@ -1226,6 +1226,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "design files without a thumbnail; read when loading, not while drawing",
     ),
     (
+        "media.rs NO_FOLDER_THUMBNAIL",
+        "folders without a Windows folder thumbnail; read when loading, not while drawing",
+    ),
+    (
         "media.rs ASK_WINDOWS",
         "images and PDFs Windows makes the thumbnail of; the failed load that adds one redraws",
     ),
